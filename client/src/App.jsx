@@ -1,3 +1,4 @@
+import PasswordInput from "./PasswordInput.jsx";
 import { createPortal } from 'react-dom';
 import CleanerDashboard from './CleanerDashboard.jsx';
 import CleaningMonitor from './CleaningMonitor.jsx';
@@ -256,8 +257,8 @@ function CleanerPortal(){
   <button type="button" className="button button-secondary" onClick={()=>{setRecoveryMode('login');setMessage('')}}>Back to login</button>
  </form> : recoveryMode==='change' && !invitation && !admin ? <form className="join-form" onSubmit={changePassword}>
   <p>{recoveryReady?'Create a new password for your cleaner account.':'Checking your password reset link…'}</p>
-  <label>New password<input type="password" name="password" minLength="12" autoComplete="new-password" required /></label>
-  <label>Confirm new password<input type="password" name="confirmPassword" minLength="12" autoComplete="new-password" required /></label>
+  <label>New password<PasswordInput name="password" minLength="12" autoComplete="new-password" required /></label>
+  <label>Confirm new password<PasswordInput name="confirmPassword" minLength="12" autoComplete="new-password" required /></label>
   <button className="button" disabled={busy||!recoveryReady}>{busy?'Saving…':'Change password'}</button>
   {!recoveryReady&&<button type="button" className="button button-secondary" onClick={()=>setRecoveryMode('request')}>Request another link</button>}
  </form> : data ? admin ? <>
@@ -265,7 +266,7 @@ function CleanerPortal(){
  <div className="cleaner-admin-list">{tab==='applications' ? data.applications?.map(a=><article key={a.id}><strong>{a.first_name} {a.last_name}</strong><p>{a.cleaner_code} · {a.verification_status} · {a.city}</p><p>{a.email} · {a.phone}</p><p>{a.years_experience} years · {a.specialty}</p><p>Applied: {new Date(a.created_at).toLocaleString()}</p><p>Account: {a.registered_at?'Created':'Not created'} · Account email: {a.account_email_sent_at?'Marked sent':'Not marked sent'}</p><button className="button button-secondary" type="button" disabled={busy||!!a.registered_at} onClick={()=>makeInvite(a)}>Create Account Email</button></article>) : data.bookings?.map(b=><article key={b.id}><strong>{b.customer_name} · {b.booking_code}</strong><p>{b.customer_email}</p><p>{b.service} · {b.service_date} {b.service_time}</p><p>Status: {b.status||'Requested'} · Email: {b.confirmation_email_sent_at?'Marked sent':'Not marked sent'}</p><button type="button" className="button button-secondary" onClick={()=>makeBookingDraft(b)}>Create Booking Email</button></article>)}</div>
  {draft&&<section className="cleaner-email-draft" aria-label="Email draft"><h2>Review email draft</h2><p><strong>To:</strong> {draft.recipient}</p><p><strong>Subject:</strong> {draft.subject}</p><textarea readOnly value={draft.body} rows={12} style={{width:'100%',padding:'12px'}} aria-label="Email body"/><p className="form-note">Opening the email app does not send the message. After you send it, return here and mark it as sent.</p><div className="booking-actions"><a className="button" href={mailto(draft)}>Open email app</a><button className="button button-secondary" type="button" onClick={()=>navigator.clipboard?.writeText(draft.body)}>Copy body</button><button className="button button-secondary" type="button" disabled={busy} onClick={markSent}>Mark Email Sent</button><button className="button button-secondary" type="button" onClick={()=>setDraft(null)}>Close draft</button></div></section>}
  </> : <CleanerDashboard token={token} profile={data.profile} approved={data.canAcceptJobs}/> : <form onSubmit={submit} className="join-form">
- {invitation?<><p>Enter the Cleaner ID from your email and create a secure password.</p><label>Cleaner ID<input name="cleanerId" placeholder="AUS567893" required pattern="[A-Za-z]{3}[0-9]{6}"/></label><label>Password (at least 12 characters)<input type="password" name="password" minLength="12" autoComplete="new-password" required/></label></>:<><label>Email<input type="email" name="email" autoComplete="username" required/></label><label>Password<input type="password" name="password" autoComplete="current-password" required/></label></>}
+ {invitation?<><p>Enter the Cleaner ID from your email and create a secure password.</p><label>Cleaner ID<input name="cleanerId" placeholder="AUS567893" required pattern="[A-Za-z]{3}[0-9]{6}"/></label><label>Password (at least 12 characters)<PasswordInput name="password" minLength="12" autoComplete="new-password" required/></label></>:<><label>Email<input type="email" name="email" autoComplete="username" required/></label><label>Password<PasswordInput name="password" autoComplete="current-password" required/></label></>}
  <button className="button" disabled={busy}>{busy?'Please wait…':invitation?'Create account':'Sign in'}</button>
  {!invitation&&!admin&&<button type="button" className="button button-secondary" onClick={()=>{setRecoveryMode('request');setMessage('')}}>Forgot password?</button>}
  </form>}
