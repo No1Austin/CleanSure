@@ -1,5 +1,4 @@
 import {Router} from 'express';
-import {randomBytes} from 'node:crypto';
 import {z} from 'zod';
 import {supabase,authClient} from '../lib/supabase.js';
 import {isOwner,isAdmin,isLegacy} from '../lib/adminAccess.js';
@@ -12,13 +11,12 @@ r.use((req,res,next)=>{res.set('Cache-Control','no-store');next()});
 r.use(async(req,res,next)=>{try{const token=/^Bearer (.+)$/.exec(req.headers.authorization||'')?.[1];if(!token)return res.sendStatus(401);const {data,error}=await supabase.auth.getUser(token);if(error)return res.sendStatus(401);if(!isOwner(data.user))return res.status(403).json({error:'Super Admin access required'});req.owner=data.user;next()}catch{return res.sendStatus(503)}});
 r.get('/',wrap(async(req,res)=>res.json({admins:(await listAdminUsers()).map(view)})));
 r.post('/',wrap(async(req,res)=>{
- const p=z.object({name:z.string().trim().min(2).max(100),email:z.email().max(254)}).safeParse(req.body);if(!p.success)return res.status(400).json({error:'Enter a valid name and email'});
+ const p=z.object({name:z.string().trim().min(2).max(100),email:z.email().max(254),password:z.string().min(12).max(72).refine(v=>Buffer.byteLength(v,'utf8')<=72)}).safeParse(req.body);if(!p.success)return res.status(400).json({error:'Enter a valid name, email and password of 12–72 bytes'});
  const email=p.data.email.toLowerCase();
- const {data,error}=await supabase.auth.admin.createUser({email,password:randomBytes(48).toString('base64url'),email_confirm:true,app_metadata:{cleansure_admin:true,cleansure_admin_enabled:true,cleansure_admin_name:p.data.name,cleansure_created_by:req.owner.id}});
+ const {data,error}=await supabase.auth.admin.createUser({email,password:p.data.password,email_confirm:true,app_metadata:{cleansure_admin:true,cleansure_admin_enabled:true,cleansure_admin_name:p.data.name,cleansure_created_by:req.owner.id}});
  if(error)return res.status(409).json({error:'Account could not be created. Email may already be registered.'});
- const sent=await authClient.auth.resetPasswordForEmail(email,{redirectTo});
- console.info('Admin created',{actor:req.owner.id,target:data.user.id,emailRequested:!sent.error});
- res.status(201).json({admin:view(data.user),emailRequested:!sent.error});
+ console.info('Admin created',{actor:req.owner.id,target:data.user.id});
+ res.status(201).json({admin:view(data.user)});
 }));
 r.post('/:id/:action',wrap(async(req,res)=>{
  if(!z.string().uuid().safeParse(req.params.id).success||!['enable','disable','resend'].includes(req.params.action))return res.sendStatus(400);

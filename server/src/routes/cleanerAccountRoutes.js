@@ -140,3 +140,18 @@ router.post('/admin/send-setup',limiter,auth,requireAdmin,(req,res,next)=>{
  if(!isOwner(req.authUser))return res.status(403).json({error:'Owner access required'});next();
 },requestAdminRecovery);
 router.get('/admin/recovery-check',limiter,auth,requireAdmin,(_req,res)=>res.json({success:true}));
+
+router.post('/admin/change-password',limiter,auth,requireAdmin,async(req,res)=>{
+ res.set('Cache-Control','no-store');
+ const parsed=z.object({currentPassword:z.string().min(1).max(128),password:z.string().min(12).max(72).refine(v=>Buffer.byteLength(v,'utf8')<=72)}).safeParse(req.body);
+ if(!parsed.success)return res.status(400).json({error:'Enter current password and a new password of 12–72 bytes.'});
+ try {
+ const {currentPassword,password}=parsed.data;
+ if(currentPassword===password)return res.status(400).json({error:'Choose a different password.'});
+ const verified=await authClient.auth.signInWithPassword({email:req.authUser.email,password:currentPassword});
+ if(verified.error||verified.data.user?.id!==req.authUser.id)return res.status(401).json({error:'Current password is incorrect.'});
+ const updated=await supabase.auth.admin.updateUserById(req.authUser.id,{password});
+ if(updated.error)return res.status(400).json({error:'Password could not be updated. Choose a strong new password.'});
+ return res.json({success:true});
+ }catch{return res.status(503).json({error:'Password change temporarily unavailable.'});}
+});
