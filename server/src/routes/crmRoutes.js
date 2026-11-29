@@ -1,3 +1,4 @@
+import {isAdmin} from '../lib/adminAccess.js';
 import { Router } from 'express';
 import { randomBytes, createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -16,7 +17,7 @@ async function authenticate(req, res, next) {
     const { data, error } = await supabase.auth.getUser(token);
     if (error || !data.user?.email_confirmed_at) return res.status(401).json({ error: 'Invalid or expired session' });
     const admins = (process.env.CLEANSURE_ADMIN_EMAILS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
-    if (!admins.includes((data.user.email || '').toLowerCase())) return res.status(403).json({ error: 'Administrator access required' });
+    if (!isAdmin(data.user)) return res.status(403).json({ error: 'Administrator access required' });
     req.adminId = data.user.id;
     next();
   } catch (error) {

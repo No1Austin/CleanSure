@@ -1,3 +1,5 @@
+import {isAdmin,isOwner} from '../lib/adminAccess.js';
+import {findAdminByEmail} from '../lib/adminDirectory.js';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { createHash } from 'node:crypto';
@@ -52,7 +54,7 @@ router.post('/admin/login',limiter,async(req,res)=>{
  const user=result.data.user;
  if(!user?.email_confirmed_at)return res.status(403).json({error:'Email verification required.'});
  const admins=(process.env.CLEANSURE_ADMIN_EMAILS||'').split(',').map(v=>v.trim().toLowerCase()).filter(Boolean);
- if(!admins.includes((user.email||'').toLowerCase()))return res.status(403).json({error:'Administrator access required.'});
+ if(!isAdmin(user))return res.status(403).json({error:'Administrator access required.'});
  return res.json({accessToken:result.data.session.access_token,expiresIn:result.data.session.expires_in});
 });
 async function auth(req,res,next){
@@ -70,7 +72,7 @@ router.get('/me',auth,async(req,res)=>{
 });
 function requireAdmin(req,res,next){
  const admins=(process.env.CLEANSURE_ADMIN_EMAILS||'').split(',').map(v=>v.trim().toLowerCase()).filter(Boolean);
- if(!admins.includes(req.authUser.email?.toLowerCase()))return res.status(403).json({error:'Administrator access required.'});
+ if(!isAdmin(req.authUser))return res.status(403).json({error:'Administrator access required.'});
  next();
 }
 const adminLimiter=rateLimit({windowMs:15*60*1000,limit:25,standardHeaders:'draft-8',legacyHeaders:false});
@@ -126,7 +128,7 @@ async function requestAdminRecovery(req,res){
  const parsed=z.object({email:z.email().max(254)}).safeParse(req.body);
  if(!parsed.success)return res.status(400).json({error:'Invalid email'});
  const email=parsed.data.email.trim().toLowerCase();
- if(adminEmails().includes(email)){
+ if(await findAdminByEmail(email).catch(()=>null)){
   const {error}=await authClient.auth.resetPasswordForEmail(email,{redirectTo:'https://cleansure.ca/?adminPortal=1&adminResetPassword=1'});
   if(error)console.warn('Admin recovery request failed',error.code||'auth_error');
  }
@@ -135,6 +137,6 @@ async function requestAdminRecovery(req,res){
 router.post('/admin/forgot-password',limiter,requestAdminRecovery);
 router.post('/admin/send-setup',limiter,auth,requireAdmin,(req,res,next)=>{
  const owners=(process.env.CLEANSURE_SUPER_ADMIN_EMAILS||'').split(',').map(v=>v.trim().toLowerCase());
- if(!owners.includes(req.authUser.email?.toLowerCase()))return res.status(403).json({error:'Owner access required'});next();
+ if(!isOwner(req.authUser))return res.status(403).json({error:'Owner access required'});next();
 },requestAdminRecovery);
 router.get('/admin/recovery-check',limiter,auth,requireAdmin,(_req,res)=>res.json({success:true}));

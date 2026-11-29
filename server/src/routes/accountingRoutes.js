@@ -1,3 +1,4 @@
+import {isAdmin} from '../lib/adminAccess.js';
 import {Router} from 'express';
 import {z} from 'zod';
 import {supabase} from '../lib/supabase.js';
@@ -8,7 +9,7 @@ const money=(cents)=>Number((Number(cents||0)/100).toFixed(2));
 const cents=(amount)=>Math.round(Number(amount)*100);
 const yyyyMmDd=z.iso.date();
 const periodSchema=z.object({from:yyyyMmDd.optional(),to:yyyyMmDd.optional()}).refine(x=>!x.from||!x.to||x.from<=x.to);
-const isAdmin=user=>admins().has((user.email||'').toLowerCase());
+
 async function authenticate(req,res,next){
  const token=/^Bearer (.+)$/.exec(req.headers.authorization||'')?.[1];
  if(!token)return res.status(401).json({error:'Sign in required'});

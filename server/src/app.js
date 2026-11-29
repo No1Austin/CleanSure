@@ -1,3 +1,4 @@
+import adminManagement from "./routes/adminManagement.js";
 import accountingRoutes from './routes/accountingRoutes.js';
 import {webhook} from './lib/stripeCheckout.js';
 import lifecycle from './routes/lifecycle.js';
@@ -44,6 +45,7 @@ app.use("/api/bookings", bookingRoutes);
 app.use("/api/cleaner-applications", cleanerApplicationRoutes);
 app.use("/api/cleaner-account", cleanerAccountRoutes);
 app.use("/api/crm", crmRoutes);
+app.use("/api/admin-management", adminManagement);
 app.use("/api/job-offers", jobOfferRoutes);
 
 app.use('/api/lifecycle',lifecycle);
