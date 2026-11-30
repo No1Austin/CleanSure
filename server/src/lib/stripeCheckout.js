@@ -49,7 +49,7 @@ export async function checkout(id, cents) {
 
     client_reference_id: String(id),
 
-    'payment_method_types[0]': 'card',
+    'allowed_payment_method_types[0]': 'card',
   });
 
   let response;
