@@ -34,6 +34,7 @@ const bookingSchema = z.object({
   email: z.email(),
   phone: z.string().trim().min(7),
   quoteAccepted: z.union([z.literal('true'),z.literal(true)]),
+  paymentConsent: z.union([z.literal('true'),z.literal(true)]),
 });
 
 function handleUpload(req, res, next) {
@@ -89,6 +90,8 @@ router.post('/', handleUpload, async (req, res) => {
       hourly_rate: hourlyRate, estimated_subtotal: estimate.subtotal,
       estimated_hst: estimate.hst, estimated_total: estimate.total,
       estimate_accepted_at: new Date().toISOString(),
+      payment_authorized_cents: totalCents, payment_consent_at: new Date().toISOString(),
+      payment_consent_version: '2026-11-cleaner-completion-v1',
     }).select('id, booking_code, status').single();
     if (error) throw error;
     bookingId = data.id;

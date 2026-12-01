@@ -26,29 +26,13 @@ export async function checkout(id, cents) {
     throw new Error('Booking ID is missing');
   }
 
+  // Setup-only checkout: NO payment is collected at booking.
   const body = new URLSearchParams({
-    mode: 'payment',
-
-    success_url:
-      `${base}/?payment=received&session_id={CHECKOUT_SESSION_ID}`,
-
-    cancel_url:
-      `${base}/?payment=cancelled`,
-
-    'line_items[0][price_data][currency]': 'cad',
-
-    'line_items[0][price_data][product_data][name]':
-      'CleanSure Cleaning Service',
-
-    'line_items[0][price_data][unit_amount]':
-      String(cents),
-
-    'line_items[0][quantity]': '1',
-
-    'metadata[booking_id]': String(id),
-
+    mode: 'setup',
+    success_url: `${base}/?card_setup=returned&session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${base}/?card_setup=cancelled`,
     client_reference_id: String(id),
-
+    'metadata[booking_id]': String(id),
     'allowed_payment_method_types[0]': 'card',
   });
 
@@ -108,6 +92,7 @@ export async function checkout(id, cents) {
     .from('bookings')
     .update({
       stripe_session: data.id,
+      card_setup_status: 'pending',
     })
     .eq('id', id)
     .select('id')
@@ -200,79 +185,34 @@ export async function webhook(req, res) {
       req.body.toString('utf8')
     );
 
-    if (event.type === 'checkout.session.completed') {
+    if (event.type === 'checkout.session.completed' && event.data?.object?.mode === 'setup') {
       const session = event.data.object;
-
-      if (
-        session.payment_status !== 'paid' ||
-        session.currency !== 'cad'
-      ) {
-        return res.sendStatus(200);
-      }
-
-      const booking = await supabase
-        .from('bookings')
-        .select('id, estimated_total, stripe_paid')
-        .eq('stripe_session', session.id)
-        .maybeSingle();
-
-      if (booking.error || !booking.data) {
-        console.error(
-          'Stripe payment booking lookup failed',
-          booking.error?.message
-        );
-
-        return res.sendStatus(503);
-      }
-
-      if (
-        session.metadata?.booking_id !==
-        String(booking.data.id)
-      ) {
-        console.error('Stripe booking ID mismatch');
-
-        return res.sendStatus(400);
-      }
-
-      const expectedAmount = Math.round(
-        Number(booking.data.estimated_total) * 100
-      );
-
-      if (expectedAmount !== session.amount_total) {
-        console.error('Stripe payment amount mismatch', {
-          expected: expectedAmount,
-          received: session.amount_total,
-        });
-
-        return res.sendStatus(400);
-      }
-
-      if (booking.data.stripe_paid === true) {
-        return res.sendStatus(200);
-      }
-
-      const updated = await supabase
-        .from('bookings')
-        .update({
-          stripe_paid: true,
-          crm_payment_status: 'paid',
-        })
-        .eq('id', booking.data.id)
-        .or('stripe_paid.eq.false,stripe_paid.is.null');
-
-      if (updated.error) {
-        console.error(
-          'Stripe payment update failed:',
-          updated.error.message
-        );
-
-        return res.sendStatus(503);
-      }
-
-      console.info('CleanSure payment verified', {
-        bookingId: booking.data.id,
-        amount: session.amount_total,
+      const bookingId = session.metadata?.booking_id;
+      if (!bookingId || String(session.client_reference_id) !== String(bookingId) || !session.setup_intent) return res.sendStatus(400);
+      const {data: booking,error: lookupError} = await supabase.from('bookings')
+        .select('id,card_setup_status').eq('id',bookingId).eq('stripe_session',session.id).maybeSingle();
+      if(lookupError || !booking) return res.sendStatus(503);
+      // Verify SetupIntent and payment method server-to-server; do not trust webhook payload alone.
+      const key = process.env.STRIPE_SECRET_KEY?.trim();
+      if(!key) return res.sendStatus(503);
+      const stripeResponse = await fetch(`https://api.stripe.com/v1/setup_intents/${encodeURIComponent(session.setup_intent)}`,{
+        headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.timeout(20000)
       });
+      if(!stripeResponse.ok) return res.sendStatus(503);
+      const intent = await stripeResponse.json();
+      if(intent.status!=='succeeded' || !intent.customer || !intent.payment_method) return res.sendStatus(200);
+      const {error: saveError} = await supabase.from('bookings').update({
+        card_setup_status:'succeeded',stripe_setup_intent_id:intent.id,
+        stripe_customer_id:intent.customer,stripe_payment_method_id:intent.payment_method,
+        deferred_payment_status:'ready'
+      }).eq('id',bookingId).eq('stripe_session',session.id);
+      if(saveError) return res.sendStatus(503);
+      return res.sendStatus(200);
+    }
+    // Fail closed for unrelated events until deferred payment webhook reconciliation is integrated.
+    if (event.type === 'checkout.session.completed' && event.data?.object?.mode === 'payment') {
+      console.error('Unexpected upfront payment-mode checkout session; requires manual review');
+      return res.sendStatus(200);
     }
 
     return res.sendStatus(200);

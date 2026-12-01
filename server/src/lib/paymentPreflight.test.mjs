@@ -1,0 +1,11 @@
+import { test } from 'node:test';
+import { strict as assert } from 'node:assert';
+import { validateDeferredCharge } from './paymentPreflight.js';
+const id = '00000000-0000-4000-8000-000000000001';
+const b = {id, status:'completed', cleaner_started:'2026-11-30T12:00:00Z', cleaner_completed:'2026-11-30T14:00:00Z',card_setup_status:'succeeded',payment_consent_at:'2026-11-29T12:00:00Z',payment_consent_version:'v1',stripe_customer_id:'cus_abc',stripe_payment_method_id:'pm_abc',payment_authorized_cents:10000,stripe_paid:false};
+const o = {booking_id:id,state:'processing',authorized_cents:10000,stripe_idempotency_key:`cs-completion-charge-${id}-v1`};
+test('authorized job passes',()=>assert.equal(validateDeferredCharge(b,o).ok,true));
+test('legacy booking fails',()=>assert.equal(validateDeferredCharge({...b,card_setup_status:'not_started'},o).ok,false));
+test('amount mismatch fails',()=>assert.equal(validateDeferredCharge(b,{...o,authorized_cents:20000}).ok,false));
+test('already paid fails',()=>assert.equal(validateDeferredCharge({...b,stripe_paid:true},o).ok,false));
+test('wrong key fails',()=>assert.equal(validateDeferredCharge(b,{...o,stripe_idempotency_key:'other'}).ok,false));

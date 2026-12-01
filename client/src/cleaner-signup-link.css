@@ -1,0 +1,5 @@
+/* Cleaner sign-up link on cleaner login page only */
+.cs-cleaner-signup{margin-top:18px;padding:20px;border:1px solid #d6e9dc;border-radius:16px;background:linear-gradient(135deg,#f2faf4,#ffffff);text-align:center}
+.cs-cleaner-signup p{font-size:16px;font-weight:750;color:#103e30;margin:0 0 12px}
+.cs-cleaner-signup .cs-cleaner-signup-link{display:inline-flex;justify-content:center;align-items:center;min-height:48px;width:100%;max-width:340px;text-decoration:none}
+.cs-cleaner-signup small{display:block;max-width:390px;margin:12px auto 0;color:#496457;font-size:12px;line-height:1.65}

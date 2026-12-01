@@ -1,3 +1,4 @@
+import customerRoutes from "./routes/customerRoutes.js";
 import adminManagement from "./routes/adminManagement.js";
 import accountingRoutes from './routes/accountingRoutes.js';
 import {webhook} from './lib/stripeCheckout.js';
@@ -41,6 +42,7 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+app.use("/api/customer", customerRoutes);
 app.use("/api/bookings", bookingRoutes);
 app.use("/api/cleaner-applications", cleanerApplicationRoutes);
 app.use("/api/cleaner-account", cleanerAccountRoutes);

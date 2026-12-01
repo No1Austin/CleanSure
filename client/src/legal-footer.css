@@ -1,0 +1,43 @@
+/* CleanSure footer — isolated styles; no global h2 or heading overrides. */
+.cs-site-footer{position:relative;isolation:isolate;overflow:hidden;background:#092e26;color:#e8f3eb;padding:0 24px;font-family:inherit}
+.cs-site-footer::before{content:"";position:absolute;inset:-30% -10% auto auto;width:660px;height:660px;border-radius:50%;background:radial-gradient(circle,rgba(73,151,111,.15),transparent 66%);pointer-events:none;z-index:-1}
+.cs-footer-shell{width:min(100%,1240px);margin-inline:auto}
+.cs-footer-topline{display:flex;align-items:center;gap:14px;padding:34px 0 0;font-size:10px;font-weight:800;letter-spacing:.19em;color:#a7d2b8}
+.cs-footer-topline-mark{height:9px;width:9px;border:2px solid #a6dcac;border-radius:50%}
+.cs-footer-topline-rule{flex:1;height:1px;background:rgba(190,222,197,.16)}
+.cs-footer-hero{display:flex;align-items:end;justify-content:space-between;gap:28px;padding:43px 0 48px;border-bottom:1px solid rgba(190,222,197,.2)}
+.cs-footer-hero-copy{max-width:750px}
+.cs-site-footer .cs-footer-eyebrow{font-size:11px;letter-spacing:.2em;color:#b2d7b6;font-weight:800;margin:0 0 16px}
+.cs-site-footer .cs-footer-hero h2{color:#fff;font-size:clamp(36px,5vw,68px);font-weight:750;letter-spacing:-.055em;line-height:1.06;margin:0 0 20px;text-wrap:balance}
+.cs-footer-hero h2 em{font-style:normal;color:#a9ddb7}
+.cs-footer-hero-copy>p:last-child{font-size:15px;line-height:1.75;max-width:540px;color:#c2d7cb;margin:0}
+.cs-footer-cta{display:inline-flex;align-items:center;justify-content:space-between;gap:26px;min-height:56px;min-width:215px;padding:8px 9px 8px 22px;border-radius:999px;background:#c3f1c8;color:#0a3428!important;text-decoration:none!important;font-weight:800;font-size:14px;white-space:nowrap;box-shadow:0 14px 34px rgba(0,0,0,.12);transition:transform .2s,background .2s,box-shadow .2s}
+.cs-footer-cta:hover{background:#e2ffe3;transform:translateY(-2px);box-shadow:0 18px 40px rgba(0,0,0,.2)}
+.cs-footer-cta-arrow{display:grid;place-items:center;background:#0b3a2b;color:#fff;border-radius:50%;height:39px;width:39px;font-size:20px;font-weight:400}
+.cs-footer-main{display:grid;grid-template-columns:minmax(240px,.95fr) minmax(0,2.4fr);gap:clamp(32px,6vw,100px);padding:54px 0 66px}
+.cs-footer-logo{display:inline-flex;align-items:center;gap:9px;font-size:29px;line-height:1.2;letter-spacing:-.055em;font-weight:850;color:#fff!important;text-decoration:none!important}
+.cs-footer-logo-icon{display:grid;place-items:center;width:35px;height:35px;border:1px solid rgba(182,226,185,.45);border-radius:12px;color:#b4e9b8;font-size:25px;line-height:1}
+.cs-footer-logo-dot{color:#a8e5b5;margin-left:-8px}
+.cs-footer-brand>p{font-size:14px;line-height:1.8;max-width:260px;color:#bdd4c5;margin:18px 0 20px}
+.cs-footer-service-area{display:flex;align-items:flex-start;gap:9px;font-size:12px;line-height:1.6;color:#bdd4c5;max-width:270px}
+.cs-footer-area-dot{width:7px;height:7px;margin-top:6px;flex:none;border-radius:50%;background:#9fe4aa;box-shadow:0 0 0 4px rgba(159,228,170,.1)}
+.cs-footer-email{display:inline-flex;gap:8px;align-items:center;color:#e7f4e8!important;font-size:13px;text-underline-offset:5px;margin-top:22px;overflow-wrap:anywhere}
+.cs-footer-links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(18px,3vw,38px)}
+.cs-site-footer .cs-footer-group h3{font-size:12px;line-height:1.5;letter-spacing:.1em;text-transform:uppercase;font-weight:800;color:#a9d6b6;margin:6px 0 23px}
+.cs-footer-group nav{display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+.cs-footer-group nav a{display:inline-flex;align-items:baseline;gap:5px;color:#d6e5da!important;text-decoration:none!important;font-size:13px;line-height:1.6;transition:color .2s,transform .2s}
+.cs-footer-group nav a:hover{color:#fff!important;transform:translateX(3px)}
+.cs-footer-link-arrow{font-size:10px;opacity:0;transition:opacity .2s}
+.cs-footer-group nav a:hover .cs-footer-link-arrow,.cs-footer-group nav a:focus-visible .cs-footer-link-arrow{opacity:1}
+.cs-footer-bottom{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;border-top:1px solid rgba(190,222,197,.2);padding:23px 0 27px;color:#abc7b5;font-size:12px;line-height:1.6}
+.cs-footer-payment{display:inline-flex;align-items:center;gap:7px}
+.cs-footer-payment-lock{font-size:17px;color:#a5ddb1}
+.cs-footer-bottom a{color:#d5e9d9!important;text-decoration:none!important}
+.cs-footer-bottom a:hover{text-decoration:underline!important}
+.cs-site-footer a:focus-visible{outline:2px solid #c3f1c8;outline-offset:5px;border-radius:3px}
+/* Existing legal pages remain supported. */
+.cs-legal-page{min-height:100vh;background:#f7faf7;color:#173d2f}.cs-legal-page>header{display:flex;justify-content:space-between;align-items:center;padding:22px max(20px,calc((100vw - 1000px)/2));gap:20px}.cs-legal-logo{font-size:24px;font-weight:800}.cs-legal-page a{color:inherit}.cs-legal-page main{max-width:850px;margin:auto;padding:25px 20px 80px}.cs-legal-page main h1{font-size:clamp(32px,5vw,48px)}.cs-legal-page main section{margin:28px 0}.cs-legal-page main section h2{font-size:21px}.cs-legal-page main p{line-height:1.75}.cs-legal-status{color:#9a5b0d;font-size:12px;font-weight:800;letter-spacing:.06em}.cs-legal-intro{color:#526c5d}
+@media(max-width:1050px){.cs-footer-main{grid-template-columns:1fr;gap:36px}.cs-footer-links{grid-template-columns:repeat(4,minmax(0,1fr))}.cs-footer-brand>p{max-width:480px}}
+@media(max-width:760px){.cs-footer-hero{align-items:flex-start;flex-direction:column;padding:34px 0 38px}.cs-footer-main{padding:40px 0 46px}.cs-footer-links{grid-template-columns:repeat(2,minmax(0,1fr));gap:35px 22px}.cs-footer-cta{min-width:220px}.cs-footer-bottom{align-items:flex-start;flex-direction:column;gap:11px}}
+@media(max-width:420px){.cs-site-footer{padding-inline:19px}.cs-footer-topline{padding-top:26px;font-size:9px}.cs-site-footer .cs-footer-hero h2{font-size:clamp(35px,10vw,48px)}.cs-footer-hero-copy>p:last-child{font-size:14px}.cs-footer-group nav{gap:13px}.cs-footer-group nav a{font-size:13px}.cs-footer-links{gap:30px 15px}.cs-site-footer .cs-footer-group h3{font-size:11px;margin-bottom:18px}.cs-legal-page>header{padding:18px 20px}}
+@media(prefers-reduced-motion:reduce){.cs-site-footer *{transition:none!important}}

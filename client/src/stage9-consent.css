@@ -1,0 +1,9 @@
+/* Stage 9: mobile-first deferred-payment consent */
+.cs-payment-consent{min-width:0;margin:18px 0;padding:16px;border:1px solid #bdd5c7;border-radius:14px;background:#f4faf6;color:#173f30}
+.cs-payment-consent legend{font-weight:750;padding:0 6px}
+.cs-payment-consent p{line-height:1.55;font-size:0.95rem}
+.cs-payment-consent-label{display:flex;align-items:flex-start;gap:12px;margin-top:14px;cursor:pointer;line-height:1.55}
+.cs-payment-consent-label input{width:22px;height:22px;min-width:22px;accent-color:#145b3d;margin-top:2px}
+.cs-payment-consent-note{font-size:0.87rem!important}
+.cs-payment-consent a{color:#145b3d;text-decoration:underline;text-underline-offset:2px}
+@media(max-width:480px){.cs-payment-consent{padding:14px 12px;margin:14px 0}.cs-payment-consent-label{gap:10px}.cs-payment-consent p{font-size:0.9rem}}

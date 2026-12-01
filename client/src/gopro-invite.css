@@ -1,0 +1,14 @@
+/* Mobile-first GoPro invitation. Displayed only after a successful booking request. */
+.cs-gopro-backdrop{position:fixed;inset:0;z-index:9999;background:rgba(9,30,22,.67);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto}
+.cs-gopro-dialog{position:relative;width:min(100%,430px);max-height:calc(100dvh - 32px);overflow-y:auto;background:#fff;color:#163e30;border-radius:22px;padding:clamp(22px,5vw,36px);box-shadow:0 24px 80px rgba(0,0,0,.25);text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
+.cs-gopro-close{position:absolute;right:12px;top:12px;display:grid;place-items:center;border:0;border-radius:12px;background:#edf3ef;color:#214b38;width:44px;height:44px;cursor:pointer}
+.cs-gopro-symbol{display:grid;place-items:center;background:#e5f3e9;color:#1b6c45;border-radius:50%;width:66px;height:66px;margin-top:10px}
+.cs-gopro-eyebrow{font-size:11px;font-weight:800;letter-spacing:.14em;color:#4a7b5d}
+.cs-gopro-dialog h2{font-size:clamp(32px,8vw,42px);line-height:1.05;margin:0;color:#145438}
+.cs-gopro-dialog h3{font-size:clamp(19px,5vw,24px);line-height:1.2;margin:0}
+.cs-gopro-dialog p{font-size:15px;line-height:1.55;color:#52675b;margin:2px 0 8px}
+.cs-gopro-primary{width:100%;min-height:50px;display:flex;justify-content:center;align-items:center;gap:9px;background:#145438;color:#fff!important;border-radius:12px;font-weight:750;text-decoration:none;padding:12px 16px}
+.cs-gopro-later{min-height:44px;border:0;background:transparent;color:#245a40;font-weight:650;padding:8px 20px;cursor:pointer}
+.cs-gopro-dialog small{color:#6c7a71;font-size:12px;line-height:1.4}
+@media(max-width:360px){.cs-gopro-dialog{padding:20px 17px}.cs-gopro-dialog p{font-size:14px}}
+@media(prefers-reduced-motion:no-preference){.cs-gopro-dialog{animation:cs-gopro-enter .22s ease-out}@keyframes cs-gopro-enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}}

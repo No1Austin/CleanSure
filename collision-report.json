@@ -1,0 +1,26 @@
+{
+  "conflicts": {
+    "client/src/App.jsx": [
+      "02",
+      "03",
+      "09"
+    ],
+    "server/src/app.js": [
+      "02"
+    ],
+    "server/src/routes/lifecycle.js": [
+      "04",
+      "10"
+    ],
+    "server/src/lib/deferredStripe.js": [
+      "05",
+      "11"
+    ],
+    "server/src/routes/bookingRoutes.js": [
+      "08"
+    ]
+  },
+  "patch_files": 24,
+  "added": 11,
+  "review_required": 13
+}
