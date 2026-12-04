@@ -1,3 +1,5 @@
+import { bookingEmail } from '../lib/manualEmail.js';
+import { collectCancellation } from '../lib/cancellationPayment.js';
 import {isAdmin} from '../lib/adminAccess.js';
 import { Router } from 'express';
 import { randomBytes, createHash } from 'node:crypto';
@@ -33,10 +35,26 @@ function fail(res, error, context) {
   return res.status(500).json({ error: 'Unable to ' + context + '. Check server logs and CRM migration.' });
 }
 
+router.post('/bookings/:id/email-draft', async (req,res)=>{
+ if(!uuid.safeParse(req.params.id).success)return res.sendStatus(400);
+ const {data,error}=await supabase.from('bookings').select('id,booking_code,customer_name,customer_email,status,service_date,service_time,card_setup_status,cleaner_completed,stripe_paid,cancellation_fee_cents,cancellation_payment_status').eq('id',req.params.id).single();
+ if(error||!data)return res.sendStatus(404);
+ let draft;try{draft=bookingEmail(data)}catch{return res.status(409).json({error:'Booking is not ready for confirmation'});}
+ const {data:record,error:saveError}=await supabase.from('cs_manual_email').insert({booking_id:data.id,recipient:draft.recipient,subject:draft.subject,body:draft.message,created_by:req.adminId}).select('id').single();
+ if(saveError)return fail(res,saveError,'create email draft');
+ return res.json({...draft,emailId:record.id});
+});
+router.post('/email-drafts/:id/sent',async(req,res)=>{
+ if(!uuid.safeParse(req.params.id).success||req.body?.confirmed!==true)return res.sendStatus(400);
+ const {data,error}=await supabase.from('cs_manual_email').update({sent_at:new Date().toISOString(),sent_by:req.adminId}).eq('id',req.params.id).is('sent_at',null).select('id').maybeSingle();
+ if(error)return fail(res,error,'record email delivery');
+ if(!data)return res.sendStatus(409);
+ return res.json({success:true});
+});
 router.get('/overview', async (_req, res) => {
   try {
     const [bookings, cleaners] = await Promise.all([
-      supabase.from('bookings').select('id,booking_code,customer_name,customer_email,customer_phone,address,service,service_date,service_time,hours,cleaners,notes,estimated_total,cleaner_hourly_rate,status,crm_payment_status,crm_tags,crm_assigned_cleaner_id,stripe_paid,assigned_at,customer_started,cleaner_started,customer_completed,cleaner_completed,cleaner_rating,customer_rating,company_rating,created_at').order('created_at', { ascending: false }).limit(500),
+      supabase.from('bookings').select('id,booking_code,customer_name,customer_email,customer_phone,address,service,service_date,service_time,hours,cleaners,notes,estimated_total,cleaner_hourly_rate,status,crm_payment_status,crm_tags,crm_assigned_cleaner_id,stripe_paid,card_setup_status,payment_authorized_cents,cancellation_fee_cents,cancellation_payment_status,cancellation_reason,assigned_at,customer_started,cleaner_started,customer_completed,cleaner_completed,cleaner_rating,customer_rating,company_rating,created_at').order('created_at', { ascending: false }).limit(500),
       supabase.from('cleaner_profiles').select('id,cleaner_code,first_name,last_name,email,phone,city,specialty,years_experience,equipment,equipment_other,verification_status,auth_user_id,profile_photo_path,crm_tags,created_at').order('created_at', { ascending: false }).limit(500)
     ]);
     console.info('CRM overview result', {bookings:bookings.data?.length ?? null,cleaners:cleaners.data?.length ?? null,bookingError:bookings.error?.code||null,cleanerError:cleaners.error?.code||null});
@@ -62,7 +80,7 @@ router.delete('/:kind/:id/test-record', async (req,res)=>{
  if(!['bookings','cleaners'].includes(kind)||!uuid.safeParse(id).success||req.body?.confirmation!=='DELETE TEST')return res.status(400).json({error:'Invalid deletion request'});
  try{
   const table=kind==='bookings'?'bookings':'cleaner_profiles';
-  const fields=kind==='bookings'?'id,crm_tags,stripe_paid,stripe_session,crm_payment_status,status,crm_assigned_cleaner_id':'id,crm_tags,auth_user_id,verification_status,profile_photo_path,invite_token_hash';
+  const fields=kind==='bookings'?'id,crm_tags,stripe_paid,card_setup_status,stripe_session,crm_payment_status,status,crm_assigned_cleaner_id':'id,crm_tags,auth_user_id,verification_status,profile_photo_path,invite_token_hash';
   const lookup=await supabase.from(table).select(fields).eq('id',id).maybeSingle();
   if(lookup.error)throw lookup.error;
   const row=lookup.data;
@@ -136,6 +154,18 @@ router.patch('/cleaners/:id/review', async (req, res) => {
   } catch (error) { return fail(res, error, 'review cleaner'); }
 });
 
+router.post('/bookings/:id/cancel', async (req,res)=>{
+  const p=z.object({feePercent:z.number().int().min(0).max(100),reason:z.string().trim().min(5).max(2000),customerAgreement:z.literal(true)}).strict().safeParse(req.body);
+  if(!uuid.safeParse(req.params.id).success||!p.success)return res.status(400).json({error:'Invalid cancellation details'});
+  const {data,error}=await supabase.rpc('cs_support_cancel',{p_id:req.params.id,p_admin:req.adminId,p_percent:p.data.feePercent,p_reason:p.data.reason});
+  if(error||!data)return res.status(409).json({error:'Cancellation unavailable; review booking and payment state'});
+  if(data.feeCents>0){
+    try { const result=await collectCancellation(supabase,req.params.id); data.paymentStatus=result.paymentStatus; }
+    catch { data.paymentStatus='review_required'; }
+  }
+  return res.json({success:true,cancellation:data});
+});
+
 router.patch('/bookings/:id', async (req, res) => {
   if (!uuid.safeParse(req.params.id).success) return res.status(400).json({ error: 'Invalid booking ID' });
   const schema = z.object({ status: z.enum(allowedStatuses).optional(), paymentStatus: z.enum(allowedPayments).optional(), tags: z.array(z.string().trim().min(1).max(32)).max(15).optional() }).strict();
@@ -173,7 +203,7 @@ router.post('/bookings/:id/assign', async (req, res) => {
     const { data: cleaner, error: ce } = await supabase.from('cleaner_profiles').select('id,verification_status,auth_user_id').eq('id', p.data.cleanerId).maybeSingle();
     if (ce) return fail(res, ce, 'check cleaner');
     if (!cleaner || cleaner.verification_status !== 'approved' || !cleaner.auth_user_id) return res.status(409).json({ error: 'Cleaner must be approved and registered' });
-    const { data, error } = await supabase.from('bookings').update({ crm_assigned_cleaner_id: cleaner.id, status: 'assigned' }).eq('id', req.params.id).eq('stripe_paid',true).in('status', ['requested', 'pending', 'confirmed', 'assigned']).select('id').maybeSingle();
+    const { data, error } = await supabase.from('bookings').update({ crm_assigned_cleaner_id: cleaner.id, status: 'assigned' }).eq('id', req.params.id).eq('card_setup_status','succeeded').in('status', ['requested', 'pending', 'confirmed', 'assigned']).select('id').maybeSingle();
     if (error) return fail(res, error, 'assign booking');
     if (!data) return res.status(409).json({ error: 'Booking unavailable for assignment' });
     return res.json({ success: true });
@@ -183,10 +213,10 @@ router.post('/bookings/:id/assign', async (req, res) => {
 router.post('/bookings/:id/offer', async (req, res) => {
   if (!uuid.safeParse(req.params.id).success) return res.status(400).json({ error: 'Invalid booking ID' });
   try {
-    const { data: booking, error: be } = await supabase.from('bookings').select('id,booking_code,service,service_date,service_time,hours,cleaners,service_city,pets,cleaner_hourly_rate,stripe_paid,status').eq('id', req.params.id).maybeSingle();
+    const { data: booking, error: be } = await supabase.from('bookings').select('id,booking_code,service,service_date,service_time,hours,cleaners,service_city,pets,cleaner_hourly_rate,stripe_paid,card_setup_status,status').eq('id', req.params.id).maybeSingle();
     if (be) return fail(res, be, 'load booking');
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
-    if (!booking.stripe_paid) return res.status(409).json({error:'Payment required'});
+    if (booking.card_setup_status!=='succeeded') return res.status(409).json({error:'Card authorization required'});
     if (!['requested', 'pending', 'confirmed'].includes(booking.status)) return res.status(409).json({ error: 'Only pending or confirmed bookings can be offered' });
     if(Number(booking.cleaners)!==1||booking.cleaner_hourly_rate==null)return res.status(409).json({error:'Confirm pay and use manual dispatch for multi-cleaner bookings'});
     const token = randomBytes(32).toString('hex');

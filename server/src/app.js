@@ -1,3 +1,4 @@
+import {startPaymentScheduler} from './lib/paymentScheduler.js';
 import customerRoutes from "./routes/customerRoutes.js";
 import adminManagement from "./routes/adminManagement.js";
 import accountingRoutes from './routes/accountingRoutes.js';
@@ -56,4 +57,5 @@ const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, () => {
   console.log(`CleanSure API running on port ${PORT}`);
+  startPaymentScheduler();
 });

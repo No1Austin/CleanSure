@@ -11,9 +11,9 @@ export async function processOnePayment({db, stripe, logger = console}) {
   const id = claim.booking_id;
   try {
     const { data: booking, error } = await db.from('bookings')
-      .select('id,cleaner_started,cleaner_completed,card_setup_status,payment_consent_at,payment_consent_version,payment_authorized_cents,stripe_customer_id,stripe_payment_method_id,stripe_paid,payment_intent_id')
+      .select('id,status,cleaner_started,cleaner_completed,card_setup_status,payment_consent_at,payment_consent_version,payment_authorized_cents,stripe_customer_id,stripe_payment_method_id,stripe_paid,payment_intent_id')
       .eq('id',id).single();
-    if (error || !booking || booking.stripe_paid || !booking.cleaner_started || !booking.cleaner_completed || booking.card_setup_status !== 'succeeded' || !booking.payment_consent_at || !booking.payment_consent_version || booking.payment_authorized_cents !== claim.authorized_cents || !booking.stripe_customer_id || !booking.stripe_payment_method_id) {
+    if (error || !booking || booking.status !== 'completed' || booking.stripe_paid || !booking.cleaner_started || !booking.cleaner_completed || booking.card_setup_status !== 'succeeded' || !booking.payment_consent_at || !booking.payment_consent_version || booking.payment_authorized_cents !== claim.authorized_cents || !booking.stripe_customer_id || !booking.stripe_payment_method_id) {
       await setOutbox(db,id,{state:'review',last_error_code:'PREFLIGHT_FAILED'});
       return {outcome:'review',bookingId:id};
     }
@@ -25,11 +25,11 @@ export async function processOnePayment({db, stripe, logger = console}) {
     const intent = await stripe.paymentIntents.create({
       amount:claim.authorized_cents,currency:'cad',customer:booking.stripe_customer_id,
       payment_method:booking.stripe_payment_method_id,confirm:true,off_session:true,
-      metadata:{booking_id:id}
+      metadata:{booking_id:id,purpose:'cleaning_completion'}
     },{idempotencyKey:claim.stripe_idempotency_key});
     if (!intent?.id) throw new Error('Stripe returned no payment intent');
     // Do not set stripe_paid here: verified webhook is authoritative.
-    await setOutbox(db,id,{payment_intent_id:intent.id,state: intent.status==='requires_action'?'requires_action':intent.status==='requires_payment_method'?'failed':'processing'});
+    await setOutbox(db,id,{payment_intent_id:intent.id});
     return {outcome:'submitted',bookingId:id,status:intent.status};
   } catch (error) {
     // A network timeout could mean Stripe charged the card. Never auto-retry.
@@ -40,6 +40,6 @@ export async function processOnePayment({db, stripe, logger = console}) {
   }
 }
 async function setOutbox(db,id,values) {
-  const {error}=await db.from('cs_payment_outbox').update({...values,updated_at:new Date().toISOString()}).eq('booking_id',id);
+  const {error}=await db.from('cs_payment_outbox').update({...values,updated_at:new Date().toISOString()}).eq('booking_id',id).neq('state','paid');
   if(error) throw new Error('Outbox update failed');
 }

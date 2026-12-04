@@ -1,4 +1,5 @@
-import {checkout} from '../lib/stripeCheckout.js';
+import {promotionDiscount} from '../lib/promotion.js';
+import {checkout,verifyCardSetup} from '../lib/stripeCheckout.js';
 import { Router } from 'express';
 import multer from 'multer';
 import sharp from 'sharp';
@@ -26,6 +27,7 @@ const bookingSchema = z.object({
   city: z.enum(['Kitchener','Waterloo','Cambridge','Guelph','Other']),
   nickname: z.string().trim().min(1).max(60),
   lastCleaned: z.enum(['within_week','over_week']),
+  promoCode: z.string().trim().max(80).optional().default(''),
   acceptedTotalCents: z.coerce.number().int().positive(),
   pets: z.enum(['yes', 'no']),
   supplies: z.enum(['customer', 'company']),
@@ -45,6 +47,12 @@ function handleUpload(req, res, next) {
   });
 }
 
+router.post('/promotion-quote',async(req,res)=>{
+  const parsed=z.object({code:z.string().trim().min(1).max(80),hours:z.coerce.number().int().min(1).max(24),cleaners:z.coerce.number().int().min(1).max(20),pets:z.enum(['yes','no']),lastCleaned:z.enum(['within_week','over_week'])}).safeParse(req.body);
+  if(!parsed.success)return res.status(400).json({error:'Invalid quote details'});
+  const b=parsed.data;
+  try{return res.json(await promotionDiscount(b.code,(35+Number(b.pets==='yes')+Number(b.lastCleaned==='over_week'))*b.hours*b.cleaners*100));}catch(e){return res.status(400).json({error:e.message});}
+});
 router.post('/', handleUpload, async (req, res) => {
   const parsed = bookingSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, error: 'Invalid booking details', details: z.flattenError(parsed.error) });
@@ -52,7 +60,11 @@ router.post('/', handleUpload, async (req, res) => {
   const premium = Number(b.pets === 'yes') + Number(b.lastCleaned === 'over_week');
   const hourlyRate = 35 + premium;
   const cleanerHourlyRate = 21 + premium;
-  const subtotalCents = hourlyRate * b.hours * b.cleaners * 100;
+  const originalSubtotalCents = hourlyRate * b.hours * b.cleaners * 100;
+  let promo;
+  try { promo=await promotionDiscount(b.promoCode,originalSubtotalCents); }
+  catch(e){return res.status(400).json({error:e.message});}
+  const subtotalCents=originalSubtotalCents-promo.discountCents;
   const hstCents = Math.round(subtotalCents * 13 / 100);
   const totalCents = subtotalCents + hstCents;
   if (b.acceptedTotalCents !== totalCents) return res.status(409).json({error:'Quote changed. Review the current price before booking.'});
@@ -87,6 +99,7 @@ router.post('/', handleUpload, async (req, res) => {
       hours: b.hours, cleaners: b.cleaners, pets: b.pets, supplies: b.supplies,
       notes: b.notes, customer_name: b.name, customer_email: b.email, customer_phone: b.phone,
       service_city: b.city, customer_nickname: b.nickname, last_cleaned: b.lastCleaned, cleaner_hourly_rate: cleanerHourlyRate,
+      promotion_code:promo.code, discount_cents:promo.discountCents,
       hourly_rate: hourlyRate, estimated_subtotal: estimate.subtotal,
       estimated_hst: estimate.hst, estimated_total: estimate.total,
       estimate_accepted_at: new Date().toISOString(),
@@ -109,7 +122,7 @@ router.post('/', handleUpload, async (req, res) => {
       });
       if (photoError) throw photoError;
     }
-    const checkoutUrl=await checkout(bookingId,totalCents);
+    const checkoutUrl=await checkout(bookingId,totalCents,b.email);
     return res.status(201).json({ checkoutUrl, success: true, bookingCode: data.booking_code, status: data.status, photoCount: processed.length, estimate, message: 'Booking saved successfully' });
   } catch (error) {
     console.error('Booking/photo save failed:', error?.message ?? error);
@@ -124,5 +137,12 @@ router.post('/', handleUpload, async (req, res) => {
     }
     return res.status(500).json({ success: false, error: 'Unable to save booking. Please try again.' });
   }
+});
+router.post('/card-setup-status',async(req,res)=>{
+  res.set('Cache-Control','no-store');
+  const sessionId=req.body?.sessionId;
+  if(typeof sessionId!=='string'||sessionId.length>250) return res.status(400).json({confirmed:false});
+  try{return res.json({confirmed:await verifyCardSetup(sessionId)});}
+  catch{return res.status(503).json({confirmed:false});}
 });
 export default router;
