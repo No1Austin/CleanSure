@@ -15,7 +15,7 @@ router.get('/bookings', async (req, res) => {
     // Guest bookings are linked by verified email, never by user-submitted IDs.
     const { data, error } = await supabase.from('bookings')
       .select('id,booking_code,service,service_date,service_time,service_city,status,estimated_total,created_at')
-      .ilike('customer_email', user.email.trim())
+      .ilike('customer_email', user.email.trim().replace(/[\\%_]/g, '\\$&'))
       .order('created_at', { ascending: false }).limit(100);
     if (error) throw error;
     return res.json({ bookings: data || [] });

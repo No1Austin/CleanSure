@@ -11,5 +11,5 @@ export function bookingEmail(b) {
  } else if(b.card_setup_status==='succeeded') {
   subject='Booking confirmation'; message=`Your booking ${ref} is recorded for ${b.service_date} at ${b.service_time}. Your card setup is complete; no cleaning payment has been collected at booking. We will contact you with assignment details. You may also sign in to your CleanSure dashboard using your verified booking email.`;
  } else { throw new Error('Booking is not ready for confirmation'); }
- return {recipient:b.customer_email,subject:`CleanSure — ${subject} (${ref})`,message:greeting+message+'\n\nFor assistance, contact support@cleansure.ca.\nCleanSure'};
+ return {recipient:b.customer_email,subject:`CleanSure — ${subject} (${ref})`,message:greeting+message+'\n\nFor assistance, contact support@cleansure.ca.\n\nClean Regards\nCleanSure'};
 }

@@ -1,3 +1,4 @@
+import CleaningMonitor from './CleaningMonitor.jsx';
 import { useEffect, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { CalendarDays, ChevronLeft, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
@@ -8,6 +9,7 @@ const customerAuth = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta
 });
 
 export default function CustomerPortal() {
+  const [monitorCode,setMonitorCode]=useState(null);
   const [session, setSession] = useState(null);
   const [email, setEmail] = useState('');
   const [sending, setSending] = useState(false);
@@ -54,9 +56,10 @@ export default function CustomerPortal() {
           <div className="cs-customer-booking-top"><strong>{b.booking_code || 'Cleaning booking'}</strong><span>{b.status || 'Requested'}</span></div>
           <h2>{String(b.service || 'Cleaning').replace(/\b\w/g, c => c.toUpperCase())}</h2>
           <p><CalendarDays size={17}/> {b.service_date || 'Date pending'} {b.service_time || ''}</p><p>{b.service_city || 'Waterloo Region'}</p>
-          <div className="cs-customer-booking-bottom"><span>Estimated total</span><strong>{typeof b.estimated_total === 'number' ? new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(b.estimated_total) : 'Pending'}</strong></div>
+          {['assigned','in_progress','completed'].includes(b.status)&&<button onClick={()=>setMonitorCode(b.booking_code)}>Monitor cleaning</button>}<div className="cs-customer-booking-bottom"><span>Estimated total</span><strong>{typeof b.estimated_total === 'number' ? new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(b.estimated_total) : 'Pending'}</strong></div>
         </article>)}</div> : <div className="cs-customer-empty"><RefreshCw size={26}/><h2>No bookings found yet</h2><p>Bookings made with this verified email will appear here. If you booked with another email, contact support.</p><a href="/#booking">Book a cleaning</a></div>}
       </div>}
+      {session&&monitorCode&&<><button onClick={()=>setMonitorCode(null)}>Close monitoring</button><CleaningMonitor code={monitorCode} accessToken={session.access_token} customer embedded/></>}
       {message && <p className="cs-customer-message" role="status">{message}</p>}
       <p className="cs-customer-help">Need help? <a href="mailto:support@cleansure.ca">support@cleansure.ca</a></p>
     </section>

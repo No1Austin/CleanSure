@@ -197,13 +197,14 @@ router.patch('/cleaners/:id', async (req, res) => {
 
 router.post('/bookings/:id/assign', async (req, res) => {
   if (!uuid.safeParse(req.params.id).success) return res.status(400).json({ error: 'Invalid booking ID' });
-  const p = z.object({ cleanerId: uuid }).safeParse(req.body);
+  const p = z.object({ cleanerId: uuid, expectedCleanerId: uuid.nullable() }).safeParse(req.body);
   if (!p.success) return res.status(400).json({ error: 'Choose a cleaner' });
   try {
     const { data: cleaner, error: ce } = await supabase.from('cleaner_profiles').select('id,verification_status,auth_user_id').eq('id', p.data.cleanerId).maybeSingle();
     if (ce) return fail(res, ce, 'check cleaner');
     if (!cleaner || cleaner.verification_status !== 'approved' || !cleaner.auth_user_id) return res.status(409).json({ error: 'Cleaner must be approved and registered' });
-    const { data, error } = await supabase.from('bookings').update({ crm_assigned_cleaner_id: cleaner.id, status: 'assigned' }).eq('id', req.params.id).eq('card_setup_status','succeeded').in('status', ['requested', 'pending', 'confirmed', 'assigned']).select('id').maybeSingle();
+    const assignment = supabase.from('bookings').update({ crm_assigned_cleaner_id: cleaner.id, status: 'assigned' }).eq('id', req.params.id).eq('card_setup_status','succeeded').is('customer_started',null).is('cleaner_started',null).eq('cleaners',1).in('status', ['requested', 'pending', 'confirmed', 'assigned']);
+    const {data,error}=await (p.data.expectedCleanerId ? assignment.eq('crm_assigned_cleaner_id',p.data.expectedCleanerId) : assignment.is('crm_assigned_cleaner_id',null)).select('id').maybeSingle();
     if (error) return fail(res, error, 'assign booking');
     if (!data) return res.status(409).json({ error: 'Booking unavailable for assignment' });
     return res.json({ success: true });
