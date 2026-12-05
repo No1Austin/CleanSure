@@ -4,6 +4,7 @@ import adminManagement from "./routes/adminManagement.js";
 import accountingRoutes from './routes/accountingRoutes.js';
 import {webhook} from './lib/stripeCheckout.js';
 import lifecycle from './routes/lifecycle.js';
+import cleanerPaymentRoutes from './routes/cleanerPaymentRoutes.js';
 import cleanerLearningRoutes from './routes/cleanerLearningRoutes.js';
 import cleanerAccountRoutes from "./routes/cleanerAccountRoutes.js";
 import cleanerApplicationRoutes from "./routes/cleanerApplicationRoutes.js";
@@ -36,6 +37,7 @@ app.use("/api", rateLimit({
   limit: 100
 }));
 app.use('/api/cleaner-learning', cleanerLearningRoutes);
+app.use('/api/cleaner-payment', cleanerPaymentRoutes);
 app.get("/api/health", (req, res) => {
   res.json({
     success: true,

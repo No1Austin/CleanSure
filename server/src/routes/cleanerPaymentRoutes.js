@@ -7,7 +7,7 @@ import {isAdmin} from '../lib/adminAccess.js';
 const router=Router();
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:5242880,files:1,fields:8}});
 const table=()=>supabase.from('cleaner_payment_settings');
-const fail=(res,e)=>res.status(500).json({error:'Unable to process account settings.'});
+const fail=(res,e)=>{console.error('Cleaner payment settings failure', {code:e?.code || 'unknown'});return res.status(500).json({error:'Unable to process account settings. Contact support if this persists.'});};
 router.use(async(req,res,next)=>{const token=/^Bearer (.+)$/.exec(req.headers.authorization||'')?.[1];if(!token)return res.sendStatus(401);const {data,error}=await supabase.auth.getUser(token);if(error||!data.user?.email_confirmed_at)return res.sendStatus(401);req.user=data.user;res.set('Cache-Control','no-store');next()});
 async function own(req,res,next){const {data,error}=await supabase.from('cleaner_profiles').select('id,phone,city').eq('auth_user_id',req.user.id).eq('verification_status','approved').maybeSingle();if(error)return fail(res,error);if(!data)return res.sendStatus(403);req.cleaner=data;next()}
 function admin(req,res,next){if(!isAdmin(req.user))return res.sendStatus(403);next()}

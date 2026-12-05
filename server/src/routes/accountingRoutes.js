@@ -117,12 +117,30 @@ async function allRows(table,columns){
 router.get('/admin/finance',adminOnly,async(req,res)=>{
  const parsed=periodSchema.safeParse(req.query);if(!parsed.success)return res.status(400).json({error:'Invalid period'});
  try{
- const [work,entries,cleaners]=await Promise.all([allRows('cleaner_work_records',select),allRows('finance_cash_entries','*'),allRows('cleaner_profiles','id,first_name,last_name,cleaner_code')]);
+ const [work,entries,cleaners,bookings,outbox]=await Promise.all([allRows('cleaner_work_records',select),allRows('finance_cash_entries','*'),allRows('cleaner_profiles','id,first_name,last_name,cleaner_code'),allRows('bookings','id,status,stripe_paid,payment_intent_id,payment_authorized_cents'),allRows('cs_payment_outbox','booking_id,state,authorized_cents,payment_intent_id,updated_at')]);
  const {from,to}=parsed.data;const day=v=>v?new Intl.DateTimeFormat('en-CA',{timeZone:'America/Toronto',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(v)):null;
  const within=d=>d&&(!from||d>=from)&&(!to||d<=to);const before=d=>d&&(!to||d<=to);
  const movements=[];const balances=new Map();let undated=0;
+ // Stripe receipts come from the verified booking/outbox payment state, not a manually
+ // editable work-record payment flag. Each booking contributes at most one receipt.
+ const paidStripeBookings=new Set();
+ const outboxByBooking=new Map(outbox.map(o=>[o.booking_id,o]));
+ for(const b of bookings){
+  const o=outboxByBooking.get(b.id);
+  if(b.stripe_paid!==true || !b.payment_intent_id || o?.state!=='paid')continue;
+  if(o.payment_intent_id && o.payment_intent_id!==b.payment_intent_id){undated++;continue;}
+  const amount=Number(o.authorized_cents ?? b.payment_authorized_cents);
+  if(!Number.isSafeInteger(amount)||amount<=0){undated++;continue;}
+  const receiptDate=day(o.updated_at);
+  if(!receiptDate){undated++;continue;}
+  paidStripeBookings.add(b.id);
+  movements.push({id:'stripe-'+b.id,date:receiptDate,kind:'receipt',category:'Stripe payment (recorded)',amount_cents:amount,reference:b.payment_intent_id,booking_id:b.id,source:'stripe_booking_record'});
+ }
+ // Note: a paid database flag does not prove that a later Stripe refund did not occur.
+ // Refunds must be reconciled separately; do not mark this as an available bank balance.
+
  for(const raw of work){const r=decorate(raw);const earned=Math.round(r.cleaner_earned*100);const paidDate=day(raw.cleaner_paid_at);const receiptDate=day(raw.customer_paid_at);
- if(raw.customer_payment_status==='paid'&&receiptDate)movements.push({id:r.id+'-receipt',date:receiptDate,kind:'receipt',amount_cents:Math.round(r.customer_received*100),reference:r.booking_id});
+ if(raw.customer_payment_status==='paid'&&receiptDate&&!paidStripeBookings.has(raw.booking_id))movements.push({id:r.id+'-receipt',date:receiptDate,kind:'receipt',amount_cents:Math.round(r.customer_received*100),reference:r.booking_id});
  if(raw.customer_payment_status==='paid'&&!receiptDate||raw.cleaner_payout_status==='paid'&&!paidDate||raw.refund_cents>0||raw.customer_payment_status==='refunded')undated++;
  if(raw.cleaner_payout_status==='paid'&&paidDate)movements.push({id:r.id+'-payout',date:paidDate,kind:'payout',amount_cents:-earned,reference:r.booking_id,cleaner_id:r.cleaner_id});
  if(before(r.work_date)){const b=balances.get(r.cleaner_id)||{cleaner_id:r.cleaner_id,earned_cents:0,paid_cents:0,hours:0};b.earned_cents+=earned;if(raw.cleaner_payout_status==='paid'&&before(paidDate))b.paid_cents+=earned;if(r.work_status==='completed')b.hours+=Number(r.approved_hours);balances.set(r.cleaner_id,b);}
@@ -130,7 +148,7 @@ router.get('/admin/finance',adminOnly,async(req,res)=>{
  for(const e of entries)movements.push({...e,date:e.entry_date,amount_cents:e.amount_cents*(['expense','capital_out','tax_remittance'].includes(e.kind)?-1:1)});
  const sum=rows=>rows.reduce((n,r)=>n+Number(r.amount_cents),0);const period=movements.filter(r=>within(r.date));const closing=sum(movements.filter(r=>before(r.date)));const opening=from?sum(movements.filter(r=>r.date<from)):0;
  const people=new Map(cleaners.map(c=>[c.id,c]));const payroll=[...balances.values()].map(b=>({...b,cleaner:people.get(b.cleaner_id),balance_cents:b.earned_cents-b.paid_cents}));
- res.json({opening_cents:opening,closing_cents:closing,inflow_cents:sum(period.filter(r=>r.amount_cents>0)),outflow_cents:-sum(period.filter(r=>r.amount_cents<0)),expenses_cents:-sum(period.filter(r=>r.kind==='expense')),payouts_cents:-sum(period.filter(r=>r.kind==='payout')),owed_cents:payroll.reduce((n,b)=>n+b.balance_cents,0),payroll,movements:period.sort((a,b)=>b.date.localeCompare(a.date)),review_count:undated});
+ res.json({stripe_receipts_cents:sum(period.filter(r=>r.source==='stripe_booking_record')),stripe_receipt_count:period.filter(r=>r.source==='stripe_booking_record').length,opening_cents:opening,closing_cents:closing,inflow_cents:sum(period.filter(r=>r.amount_cents>0)),outflow_cents:-sum(period.filter(r=>r.amount_cents<0)),expenses_cents:-sum(period.filter(r=>r.kind==='expense')),payouts_cents:-sum(period.filter(r=>r.kind==='payout')),owed_cents:payroll.reduce((n,b)=>n+b.balance_cents,0),payroll,movements:period.sort((a,b)=>b.date.localeCompare(a.date)),review_count:undated});
  }catch(e){return fail(res,e)}
 });
 const cashSchema=z.object({entryDate:yyyyMmDd,kind:z.enum(['expense','opening_balance','capital_in','capital_out','tax_remittance','other_income']),category:z.string().trim().min(1).max(100),amount:z.number().positive().max(10000000),reference:z.string().trim().min(1).max(150),notes:z.string().max(1000).default('')});
