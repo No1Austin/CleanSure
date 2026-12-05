@@ -7,7 +7,7 @@ function StarRating({label,value,onChange,disabled}){
  return <fieldset className="cs-rating-group" disabled={disabled}><legend>{label}</legend><div className="cs-stars" onMouseLeave={()=>setHover(0)}>{[1,2,3,4,5].map(n=><label key={n} className="cs-star" onMouseEnter={()=>setHover(n)}><input type="radio" name={label} value={n} checked={Number(value)===n} onChange={()=>onChange(String(n))} aria-label={`${n} stars — ${ratingLabels[n]}`}/><svg viewBox="0 0 24 24" aria-hidden="true" className={n<=active?'filled':''}><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2L7 14.2 2 9.3l6.9-1z"/></svg></label>)}</div><p aria-live="polite">{ratingLabels[active]||'Tap a star to rate'}</p></fieldset>
 }
 export default function CleaningMonitor({code='guest',embedded=false,accessToken,customer=false}){
- const monitor=new URLSearchParams(location.hash.slice(1)).get('monitor');
+ const monitor=accessToken?null:new URLSearchParams(location.hash.slice(1)).get('monitor');
  const [d,setD]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[rating,setRating]=useState(''),[company,setCompany]=useState('');
  const headers=monitor?{'X-Monitor-Token':monitor}:{Authorization:'Bearer '+(accessToken||sessionStorage.getItem('cleansureCleanerAccessToken')||''),...(customer?{'X-Monitor-Role':'customer'}:{})};
  const url='/api/lifecycle/job/'+encodeURIComponent(code);

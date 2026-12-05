@@ -2,7 +2,7 @@ import ProfileRating from './ProfileRating.jsx';
 import CleaningMonitor from './CleaningMonitor.jsx';
 import { useEffect, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
-import { CalendarDays, ChevronLeft, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
+import { ChevronRight, ChevronLeft, Mail, RefreshCw, ShieldCheck, House, CalendarDays, UserRound, Headphones } from 'lucide-react';
 import './customer-portal.css';
 
 const customerAuth = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY, {
@@ -11,6 +11,8 @@ const customerAuth = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta
 
 export default function CustomerPortal() {
   const [monitorCode,setMonitorCode]=useState(null);
+  const [view,setView]=useState("bookings");
+  const [filter,setFilter]=useState("all");
   const [session, setSession] = useState(null);
   const [email, setEmail] = useState('');
   const [sending, setSending] = useState(false);
@@ -24,7 +26,7 @@ export default function CustomerPortal() {
     return () => subscription.unsubscribe();
   }, []);
   useEffect(() => {
-    if (!session?.access_token) { setBookings([]); return; }
+    if (!session?.access_token) { setBookings([]); setMonitorCode(null); setReputation(null); return; }
     let active = true;
     setLoading(true);
     fetch('/api/customer/bookings', { headers: { Authorization: `Bearer ${session.access_token}` } })
@@ -34,6 +36,7 @@ export default function CustomerPortal() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [session?.access_token]);
+  useEffect(()=>{if(monitorCode){document.querySelector('.cs-customer-detail')?.scrollIntoView({block:'start'});}},[monitorCode]);
   const sendLink = async (event) => {
     event.preventDefault(); setSending(true); setMessage('');
     const { error } = await customerAuth.auth.signInWithOtp({
@@ -54,14 +57,14 @@ export default function CustomerPortal() {
         <small><ShieldCheck size={15}/> Only bookings linked to your verified email are shown.</small>
       </form> : <div className="cs-customer-content">
         <div className="cs-customer-toolbar"><span>Signed in as <strong>{session.user.email}</strong></span><button type="button" onClick={() => customerAuth.auth.signOut()}>Sign out</button></div>
-        <section className="cs-customer-panel"><h2>Your reputation</h2><ProfileRating rating={reputation} detail/></section>{loading ? <p role="status">Loading your bookings…</p> : bookings.length ? <div className="cs-customer-grid">{bookings.map(b => <article className="cs-customer-booking" key={b.id}>
-          <div className="cs-customer-booking-top"><strong>{b.booking_code || 'Cleaning booking'}</strong><span>{b.status || 'Requested'}</span></div>
-          <h2>{String(b.service || 'Cleaning').replace(/\b\w/g, c => c.toUpperCase())}</h2>
-          <p><CalendarDays size={17}/> {b.service_date || 'Date pending'} {b.service_time || ''}</p><p>{b.service_city || 'Waterloo Region'}</p>
-          {['assigned','in_progress','completed'].includes(b.status)&&<button onClick={()=>setMonitorCode(b.booking_code)}>Monitor cleaning</button>}<div className="cs-customer-booking-bottom"><span>Estimated total</span><strong>{typeof b.estimated_total === 'number' ? new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(b.estimated_total) : 'Pending'}</strong></div>
-        </article>)}</div> : <div className="cs-customer-empty"><RefreshCw size={26}/><h2>No bookings found yet</h2><p>Bookings made with this verified email will appear here. If you booked with another email, contact support.</p><a href="/#booking">Book a cleaning</a></div>}
-      </div>}
-      {session&&monitorCode&&<><button onClick={()=>setMonitorCode(null)}>Close monitoring</button><CleaningMonitor code={monitorCode} accessToken={session.access_token} customer embedded/></>}
+        <div className="cs-customer-reputation" id="customer-profile"><span>Your reputation</span><ProfileRating rating={reputation}/></div>
+        <div className="cs-customer-summary"><div><small>Total bookings</small><strong>{bookings.length}</strong></div><div><small>Active</small><strong>{bookings.filter(b=>!['completed','cancelled','canceled'].includes(b.status)).length}</strong></div><div><small>Completed</small><strong>{bookings.filter(b=>b.status==='completed').length}</strong></div></div>
+        <div id="customer-bookings" className="cs-customer-list-heading"><h2>My bookings</h2><a href="/#booking">+ Book cleaning</a></div>
+        <div className="cs-customer-filters">{['all','active','completed','cancelled'].map(f=><button key={f} aria-pressed={filter===f} onClick={()=>setFilter(f)}>{f}</button>)}</div>
+        {loading ? <p role="status">Loading your bookings…</p> : <div className="cs-customer-table-scroll"><table className="cs-customer-table"><thead><tr><th>Booking / Service</th><th>Date / Time</th><th>Location</th><th>Status</th><th>Total</th><th>Details</th></tr></thead><tbody>{bookings.filter(b=>filter==='all'||(filter==='active'?!['completed','cancelled','canceled'].includes(b.status):filter==='cancelled'?['cancelled','canceled'].includes(b.status):b.status===filter)).map(b=><tr key={b.id} onClick={()=>setMonitorCode(b.booking_code)} className={monitorCode===b.booking_code?'selected':''}><td><button className="cs-booking-link" onClick={e=>{e.stopPropagation();setMonitorCode(b.booking_code)}}>{b.booking_code}</button><small>{b.service||'Cleaning'}</small></td><td>{b.service_date||'Pending'}<small>{b.service_time||''}</small></td><td>{b.service_city||'—'}</td><td><span className="cs-booking-status">{String(b.status||'Requested').replaceAll('_',' ')}</span></td><td>{b.estimated_total!=null&&Number.isFinite(Number(b.estimated_total))?new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD'}).format(Number(b.estimated_total)):'Pending'}</td><td><button className="cs-booking-link" aria-label={'View '+b.booking_code} onClick={e=>{e.stopPropagation();setMonitorCode(b.booking_code)}}><ChevronRight size={20}/></button></td></tr>)}</tbody></table>{!bookings.length&&<p className="cs-customer-no-results">No bookings found for your verified email.</p>}</div>}
+        {monitorCode&&(()=>{const b=bookings.find(x=>x.booking_code===monitorCode);return b&&<section className="cs-customer-detail"><div className="cs-customer-list-heading"><h2>{b.booking_code} · Booking details</h2><button onClick={()=>setMonitorCode(null)}>Close</button></div><p>{b.service} · {b.service_date} {b.service_time} · {b.service_city}</p>{!['cancelled','canceled'].includes(b.status)?<CleaningMonitor key={monitorCode} code={monitorCode} accessToken={session.access_token} customer embedded/>:<p>{['cancelled','canceled'].includes(b.status)?'This booking has been cancelled.':'Cleaner details will appear once a cleaner has been assigned.'}</p>}</section>})()}
+      <nav className="cs-customer-nav" aria-label="Customer navigation"><a href="/"><House size={22}/>Home</a><button aria-current={view==='bookings'?'page':undefined} onClick={()=>{setView('bookings');document.getElementById('customer-bookings')?.scrollIntoView({block:'start'})}}><CalendarDays size={22}/>Bookings</button><button aria-current={view==='profile'?'page':undefined} onClick={()=>{setView('profile');document.getElementById('customer-profile')?.scrollIntoView({block:'start'})}}><UserRound size={22}/>Profile</button><a href="mailto:support@cleansure.ca"><Headphones size={22}/>Support</a></nav></div>}
+
       {message && <p className="cs-customer-message" role="status">{message}</p>}
       <p className="cs-customer-help">Need help? <a href="mailto:support@cleansure.ca">support@cleansure.ca</a></p>
     </section>

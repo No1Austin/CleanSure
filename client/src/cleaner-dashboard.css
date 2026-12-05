@@ -10,3 +10,26 @@
 
 /* Override two-column job actions on narrow mobile screens. */
 @media(max-width:480px){.cs-worker .job-buttons{grid-template-columns:minmax(0,1fr)}.cs-worker .job-buttons a{min-height:52px}.cs-worker main{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}}
+
+/* High contrast workspace, independent of the public site's theme. */
+.cs-worker{color-scheme:light;background:#f5f8fc;color:#172b43;text-align:left;line-height:1.5;font-size:15px}
+.cs-worker main{color:#172b43;background:#f5f8fc;min-width:0}
+.cs-worker main :is(h2,h3,h4,p,dt,dd,small,label,legend){color:#243b53}
+.cs-worker aside{background:#fff;color:#172b43;border-right:1px solid #dce5ef}
+.cs-worker aside .cs-brand,.cs-worker aside strong{color:#173b65}.cs-worker aside .cs-brand span{color:#1764ce}
+.cs-worker aside button{color:#334e68;background:transparent}.cs-worker aside button.active{background:#e4efff;color:#124d9c}
+.cs-worker main button{background:#fff;color:#164b89;border-color:#c6d5e6;min-height:48px;touch-action:manipulation}
+.cs-worker main button:disabled{opacity:.6;cursor:not-allowed}
+.cs-worker .cs-metrics article,.cs-worker .cs-metrics article:first-child,.cs-worker .work-metrics article,.cs-worker .work-metrics .cs-pay-hero,.cs-worker .job-pay{background:#fff;color:#173b65;border:1px solid #dce5ef;box-shadow:none}
+.cs-worker .job-pay,.cs-worker .work-metrics .cs-pay-hero{background:#eaf3ff}
+.cs-worker :is(.job-pay,.cs-pay-hero) :is(small,span,strong){color:#173b65}
+.cs-worker .cs-jobs>article>button,.cs-worker .job-buttons a,.cs-worker .cs-feedback .cs-feedback-submit{background:#1459a8;color:#fff;border:1px solid #1459a8}
+.cs-worker .cs-monitor{background:#fff;color:#172b43;min-width:0;overflow-wrap:anywhere}
+.cs-worker .cs-monitor button:not(:disabled){min-height:48px}
+.cs-worker .cs-worker-reputation{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:8px 0 16px}.cs-worker .cs-worker-reputation h3{font-size:14px;margin:0}
+.cs-worker .cs-notice{color:#172b43;background:#fff}.cs-worker [role=alert]{color:#9b1c1c;background:#fff1f2;padding:12px;border-radius:8px}
+.cs-worker :is(input,select,textarea){background:#fff;color:#172b43;border:1px solid #aabed4;max-width:100%}
+.cs-worker :is(button,a,input,select,textarea):focus-visible{outline:3px solid #1764ce;outline-offset:3px}
+@media(max-width:850px){.cs-worker aside{border-right:0;background:#fff}.cs-worker aside button{color:#334e68}.cs-worker aside button.active{color:#124d9c;background:#e4efff}.cs-worker main{padding-bottom:calc(112px + env(safe-area-inset-bottom))}.cs-worker .cs-metrics article{min-height:92px;padding:12px}.cs-worker .cs-jobs>article,.cs-worker .cs-jobs>.job-details{padding:14px}.cs-worker .cs-tools button{min-height:44px}.cs-worker header{flex-wrap:wrap}.cs-worker header>div:first-child{min-width:0}.cs-worker .work-table-wrap{max-width:100%;overflow-x:auto}}
+@media(max-width:360px){.cs-worker .cs-metrics strong{font-size:18px}.cs-worker .cs-nav-short{font-size:10px}.cs-worker .cs-tools{gap:4px}}
+@media(prefers-reduced-motion:reduce){.cs-worker *{scroll-behavior:auto!important;transition:none!important}}
