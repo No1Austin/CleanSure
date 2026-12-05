@@ -1,0 +1,21 @@
+import {Router} from 'express';
+import {z} from 'zod';
+import {supabase} from '../lib/supabase.js';
+import {isAdmin} from '../lib/adminAccess.js';
+const router=Router(), materials=()=>supabase.from('cleaner_learning_materials'), progress=()=>supabase.from('cleaner_learning_progress');
+const wrap=fn=>async(req,res,next)=>{try{await fn(req,res,next)}catch(e){next(e)}};
+const checked=({data,error})=>{if(error)throw error;return data};
+router.use(wrap(async(req,res,next)=>{const token=/^Bearer (.+)$/.exec(req.headers.authorization||'')?.[1];if(!token)return res.sendStatus(401);const {data,error}=await supabase.auth.getUser(token);if(error||!data.user?.email_confirmed_at)return res.sendStatus(401);req.user=data.user;res.set('Cache-Control','no-store');next()}));
+const own=wrap(async(req,res,next)=>{req.cleaner=checked(await supabase.from('cleaner_profiles').select('id').eq('auth_user_id',req.user.id).eq('verification_status','approved').maybeSingle());if(!req.cleaner)return res.sendStatus(403);next()});
+const admin=(req,res,next)=>isAdmin(req.user)?next():res.sendStatus(403);
+const uuid=z.string().uuid();
+const schema=z.object({title:z.string().trim().min(1).max(200),body:z.string().max(30000),kind:z.enum(['reading','video','pdf']),url:z.string().max(2000).refine(v=>!v||/^https:\/\//i.test(v)&&URL.canParse(v)),required:z.boolean(),status:z.enum(['draft','published','archived'])}).refine(v=>v.kind==='reading'?!!v.body.trim():!!v.url);
+async function listing(id,all=false){let q=materials().select('*').order('updated_at',{ascending:false});if(!all)q=q.eq('status','published');const rows=checked(await q), done=checked(await progress().select('material_id,completed_at').eq('cleaner_id',id));return rows.map(m=>({...m,completed_at:done.find(d=>d.material_id===m.id)?.completed_at||null}));}
+router.get('/me',own,wrap(async(req,res)=>res.json(await listing(req.cleaner.id))));
+router.post('/me/:id/complete',own,wrap(async(req,res)=>{if(!uuid.safeParse(req.params.id).success)return res.sendStatus(400);const m=checked(await materials().select('id').eq('id',req.params.id).eq('status','published').maybeSingle());if(!m)return res.sendStatus(404);checked(await progress().upsert({cleaner_id:req.cleaner.id,material_id:m.id},{onConflict:'cleaner_id,material_id',ignoreDuplicates:true}));res.json({ok:true})}));
+router.get('/admin/materials',admin,wrap(async(req,res)=>res.json(checked(await materials().select('*').order('updated_at',{ascending:false})))));
+router.get('/admin/cleaners/:id',admin,wrap(async(req,res)=>{if(!uuid.safeParse(req.params.id).success)return res.sendStatus(400);res.json(await listing(req.params.id,true))}));
+router.post('/admin/materials',admin,wrap(async(req,res)=>{const p=schema.safeParse(req.body);if(!p.success)return res.status(400).json({error:'Enter valid material details and an HTTPS link for videos or PDFs.'});res.json(checked(await materials().insert({...p.data,published_at:p.data.status==='published'?new Date().toISOString():null}).select().single()))}));
+router.patch('/admin/materials/:id',admin,wrap(async(req,res)=>{const p=schema.safeParse(req.body);if(!p.success||!uuid.safeParse(req.params.id).success)return res.sendStatus(400);const old=checked(await materials().select('status,published_at').eq('id',req.params.id).maybeSingle());if(!old)return res.sendStatus(404);const now=new Date().toISOString();res.json(checked(await materials().update({...p.data,updated_at:now,published_at:p.data.status==='published'&&old.status!=='published'?now:old.published_at}).eq('id',req.params.id).select().single()))}));
+router.use((err,req,res,next)=>{console.error('Learning request failed',err.code||err.name);res.status(500).json({error:'Unable to process learning request.'})});
+export default router;

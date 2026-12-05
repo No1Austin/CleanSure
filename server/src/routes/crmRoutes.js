@@ -36,6 +36,61 @@ function fail(res, error, context) {
   return res.status(500).json({ error: 'Unable to ' + context + '. Check server logs and CRM migration.' });
 }
 
+// Manual bookings share the standard bookings table, dispatch and cleaner workflow.
+const manualBookingSchema = z.object({
+  name:z.string().trim().min(2).max(150), email:z.email(), phone:z.string().trim().min(7).max(40),
+  nickname:z.string().trim().min(1).max(60).optional(), address:z.string().trim().min(5).max(500),
+  city:z.enum(['Kitchener','Waterloo','Cambridge','Guelph','Other']),
+  service:z.enum(['residential','deep','move','commercial','other']),
+  property:z.string().trim().min(1).max(100).default('Other'),
+  date:z.iso.date(), time:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  hours:z.coerce.number().int().min(1).max(24),
+  pets:z.enum(['yes','no']).default('no'), lastCleaned:z.enum(['within_week','over_week']).default('within_week'),
+  supplies:z.enum(['customer','company']).default('company'),
+  source:z.enum(['phone','whatsapp','email','referral','walk_in','other']),
+  paymentMethod:z.enum(['cash','transfer','card']),
+  notes:z.string().max(2000).default('')
+}).strict();
+router.post('/bookings/manual', async (req,res)=>{
+  const parsed=manualBookingSchema.safeParse(req.body);
+  if(!parsed.success)return res.status(400).json({error:'Invalid manual booking details',details:z.flattenError(parsed.error)});
+  const b=parsed.data;
+  // Card payments require a customer-facing consent/checkout integration. Never save card data or
+  // claim authorization on behalf of the customer.
+  if(b.paymentMethod==='card')return res.status(409).json({error:'Card bookings require a customer-facing Stripe authorization link. This patch supports cash and transfer only until that link is integrated.'});
+  const premium=Number(b.pets==='yes')+Number(b.lastCleaned==='over_week');
+  const hourly=35+premium, cleanerHourly=21+premium;
+  const subtotal=hourly*b.hours;
+  const hst=Math.round(subtotal*100*0.13)/100;
+  const total=Number((subtotal+hst).toFixed(2));
+  const {data,error}=await supabase.from('bookings').insert({
+    service:b.service,property:b.property,address:b.address,bedrooms:'0',bathrooms:'0',
+    service_date:b.date,service_time:b.time,hours:b.hours,cleaners:1,
+    pets:b.pets,supplies:b.supplies,notes:b.notes,
+    customer_name:b.name,customer_email:b.email,customer_phone:b.phone,
+    service_city:b.city,customer_nickname:b.nickname||b.name,last_cleaned:b.lastCleaned,
+    cleaner_hourly_rate:cleanerHourly,hourly_rate:hourly,
+    estimated_subtotal:subtotal,estimated_hst:hst,estimated_total:total,
+    booking_source:'admin',booking_channel:b.source,manual_payment_method:b.paymentMethod,
+    manual_payment_status:'unpaid',manual_created_by:req.adminId,
+    crm_payment_status:'unpaid',status:'requested'
+  }).select('id,booking_code,status,estimated_total').single();
+  if(error)return fail(res,error,'create manual booking');
+  return res.status(201).json({success:true,booking:data,message:'Manual booking created. Record receipt of payment before dispatch.'});
+});
+// Only record verified offline receipts. This does not touch Stripe, stripe_paid or Stripe card status.
+router.post('/bookings/:id/manual-payment',async(req,res)=>{
+  if(!uuid.safeParse(req.params.id).success)return res.sendStatus(400);
+  const parsed=z.object({reference:z.string().trim().min(3).max(150),confirmed:z.literal(true)}).strict().safeParse(req.body);
+  if(!parsed.success)return res.status(400).json({error:'A verified payment reference and confirmation are required'});
+  const {data:booking,error:be}=await supabase.from('bookings').select('id,booking_source,manual_payment_method,manual_payment_status,status').eq('id',req.params.id).maybeSingle();
+  if(be)return fail(res,be,'load manual booking');
+  if(!booking||booking.booking_source!=='admin'||!['cash','transfer'].includes(booking.manual_payment_method)||booking.manual_payment_status!=='unpaid'||['cancelled','expired'].includes(booking.status))return res.status(409).json({error:'Booking is not eligible for offline receipt confirmation'});
+  const {data,error}=await supabase.from('bookings').update({manual_payment_status:'received',manual_payment_reference:parsed.data.reference,manual_payment_received_at:new Date().toISOString(),manual_payment_verified_by:req.adminId,crm_payment_status:'paid'}).eq('id',booking.id).eq('manual_payment_status','unpaid').select('id').maybeSingle();
+  if(error)return fail(res,error,'record offline payment');
+  if(!data)return res.status(409).json({error:'Payment was already updated'});
+  return res.json({success:true});
+});
 router.post('/bookings/:id/email-draft', async (req,res)=>{
  if(!uuid.safeParse(req.params.id).success)return res.sendStatus(400);
  const {data,error}=await supabase.from('bookings').select('id,booking_code,customer_name,customer_email,status,service_date,service_time,card_setup_status,cleaner_completed,stripe_paid,cancellation_fee_cents,cancellation_payment_status').eq('id',req.params.id).single();
@@ -55,7 +110,7 @@ router.post('/email-drafts/:id/sent',async(req,res)=>{
 router.get('/overview', async (_req, res) => {
   try {
     const [bookings, cleaners] = await Promise.all([
-      supabase.from('bookings').select('id,booking_code,customer_name,customer_email,customer_phone,address,service,service_date,service_time,hours,cleaners,notes,estimated_total,cleaner_hourly_rate,status,crm_payment_status,crm_tags,crm_assigned_cleaner_id,stripe_paid,card_setup_status,payment_authorized_cents,cancellation_fee_cents,cancellation_payment_status,cancellation_reason,assigned_at,customer_started,cleaner_started,customer_completed,cleaner_completed,cleaner_rating,customer_rating,company_rating,created_at').order('created_at', { ascending: false }).limit(500),
+      supabase.from('bookings').select('id,booking_code,customer_name,customer_email,customer_phone,address,service,service_date,service_time,hours,cleaners,notes,estimated_total,cleaner_hourly_rate,booking_source,booking_channel,manual_payment_method,manual_payment_status,manual_payment_reference,status,crm_payment_status,crm_tags,crm_assigned_cleaner_id,stripe_paid,card_setup_status,payment_authorized_cents,cancellation_fee_cents,cancellation_payment_status,cancellation_reason,assigned_at,customer_started,cleaner_started,customer_completed,cleaner_completed,cleaner_rating,customer_rating,company_rating,created_at').order('created_at', { ascending: false }).limit(500),
       supabase.from('cleaner_profiles').select('id,cleaner_code,first_name,last_name,email,phone,city,specialty,years_experience,equipment,equipment_other,verification_status,auth_user_id,profile_photo_path,crm_tags,created_at').order('created_at', { ascending: false }).limit(500)
     ]);
     console.info('CRM overview result', {bookings:bookings.data?.length ?? null,cleaners:cleaners.data?.length ?? null,bookingError:bookings.error?.code||null,cleanerError:cleaners.error?.code||null});
@@ -205,7 +260,12 @@ router.post('/bookings/:id/assign', async (req, res) => {
     const { data: cleaner, error: ce } = await supabase.from('cleaner_profiles').select('id,verification_status,auth_user_id').eq('id', p.data.cleanerId).maybeSingle();
     if (ce) return fail(res, ce, 'check cleaner');
     if (!cleaner || cleaner.verification_status !== 'approved' || !cleaner.auth_user_id) return res.status(409).json({ error: 'Cleaner must be approved and registered' });
-    const assignment = supabase.from('bookings').update({ crm_assigned_cleaner_id: cleaner.id, status: 'assigned' }).eq('id', req.params.id).eq('card_setup_status','succeeded').is('customer_started',null).is('cleaner_started',null).eq('cleaners',1).in('status', ['requested', 'pending', 'confirmed', 'assigned']);
+    const {data:target,error:te}=await supabase.from('bookings').select('booking_source,manual_payment_method,manual_payment_status,card_setup_status').eq('id',req.params.id).maybeSingle();
+    if(te||!target)return res.status(404).json({error:'Booking unavailable'});
+    if(target.booking_source==='admin' ? !['cash','transfer'].includes(target.manual_payment_method) : target.card_setup_status!=='succeeded')return res.status(409).json({error:'Payment authorization or verified offline receipt required'});
+    let assignment = supabase.from('bookings').update({ crm_assigned_cleaner_id: cleaner.id, status: 'assigned' }).eq('id', req.params.id).is('customer_started',null).is('cleaner_started',null).eq('cleaners',1).in('status', ['requested', 'pending', 'confirmed', 'assigned']);
+    if(target.booking_source==='admin')assignment=assignment.eq('booking_source','admin').in('manual_payment_method',['cash','transfer']);
+    else assignment=assignment.eq('card_setup_status','succeeded');
     const {data,error}=await (p.data.expectedCleanerId ? assignment.eq('crm_assigned_cleaner_id',p.data.expectedCleanerId) : assignment.is('crm_assigned_cleaner_id',null)).select('id').maybeSingle();
     if (error) return fail(res, error, 'assign booking');
     if (!data) return res.status(409).json({ error: 'Booking unavailable for assignment' });
@@ -216,10 +276,10 @@ router.post('/bookings/:id/assign', async (req, res) => {
 router.post('/bookings/:id/offer', async (req, res) => {
   if (!uuid.safeParse(req.params.id).success) return res.status(400).json({ error: 'Invalid booking ID' });
   try {
-    const { data: booking, error: be } = await supabase.from('bookings').select('id,booking_code,service,service_date,service_time,hours,cleaners,service_city,pets,cleaner_hourly_rate,stripe_paid,card_setup_status,status').eq('id', req.params.id).maybeSingle();
+    const { data: booking, error: be } = await supabase.from('bookings').select('id,booking_code,service,service_date,service_time,hours,cleaners,service_city,pets,cleaner_hourly_rate,stripe_paid,card_setup_status,booking_source,manual_payment_status,manual_payment_method,status').eq('id', req.params.id).maybeSingle();
     if (be) return fail(res, be, 'load booking');
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
-    if (booking.card_setup_status!=='succeeded') return res.status(409).json({error:'Card authorization required'});
+    if (booking.booking_source==='admin' ? !['cash','transfer'].includes(booking.manual_payment_method) : booking.card_setup_status!=='succeeded') return res.status(409).json({error:'Verified payment or card authorization required'});
     if (!['requested', 'pending', 'confirmed'].includes(booking.status)) return res.status(409).json({ error: 'Only pending or confirmed bookings can be offered' });
     if(Number(booking.cleaners)!==1||booking.cleaner_hourly_rate==null)return res.status(409).json({error:'Confirm pay and use manual dispatch for multi-cleaner bookings'});
     const token = randomBytes(32).toString('hex');

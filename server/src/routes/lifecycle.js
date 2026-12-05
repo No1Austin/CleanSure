@@ -41,7 +41,7 @@ r.post('/invite/:id', wrap(async (req, res) => {
   const u = await user(req);
   if (!u?.email_confirmed_at || !isAdmin(u)) return res.sendStatus(403);
   const { data: b, error } = await supabase.from('bookings').select('*').eq('id', req.params.id).single();
-  if (error || !b?.crm_assigned_cleaner_id || b.card_setup_status !== 'succeeded') return res.sendStatus(409);
+  if (error || !b?.crm_assigned_cleaner_id || !(b.booking_source==='admin' ? ['cash','transfer'].includes(b.manual_payment_method) : b.card_setup_status==='succeeded')) return res.sendStatus(409);
   const token = randomBytes(32).toString('hex');
   const result = await supabase.from('bookings').update({ monitor_hash: hash(token) })
     .eq('id', b.id).eq('crm_assigned_cleaner_id', b.crm_assigned_cleaner_id).in('status',['assigned','in_progress','completed']).select('id').maybeSingle();
@@ -52,7 +52,7 @@ r.post('/invite/:id', wrap(async (req, res) => {
   const draft = {
     recipient: b.customer_email,
     subject: `Your CleanSure cleaner is assigned (${b.booking_code})`,
-    message: `Hello ${b.customer_nickname || b.customer_name},\n\nYour cleaning appointment is confirmed.\nCleaning ID: ${b.booking_code}\nCleaner: ${profile.name} (${profile.cleanerCode || 'ID shown in portal'})\nService: ${b.service}\nDate and time: ${b.service_date} at ${b.service_time}\nDuration: ${b.hours} hours\nAddress: ${b.address}\n\nMonitor your cleaning: ${link}\nOpen this private link to view your cleaner's photo ID card and verify their identity on arrival. Select Start Cleaning when work begins and Complete Cleaning when finished. After completion, rate your cleaner and CleanSure separately. Your agreed cleaning payment is processed after the cleaner completes the job.\n\nGo Pro: create a free account at ${site}/?customerPortal=1 using your booking email to monitor all your bookings.\nFor changes, cancellations or concerns, contact support@cleansure.ca. Please keep your monitoring link private.\n\nClean Regards\nCleanSure`
+    message: `Hello ${b.customer_nickname || b.customer_name},\n\nYour cleaning appointment is confirmed.\nCleaning ID: ${b.booking_code}\nCleaner: ${profile.name} (${profile.cleanerCode || 'ID shown in portal'})\nService: ${b.service}\nDate and time: ${b.service_date} at ${b.service_time}\nDuration: ${b.hours} hours\nAddress: ${b.address}\n\nMonitor your cleaning: ${link}\nOpen this private link to view your cleaner's photo ID card and verify their identity on arrival. Select Start Cleaning when work begins and Complete Cleaning when finished. After completion, rate your cleaner and CleanSure separately. ${b.booking_source==='admin' ? `Your payment method is recorded as ${b.manual_payment_method}. Please confirm payment arrangements with CleanSure.` : 'Your agreed cleaning payment is processed after the cleaner completes the job.'}\n\nGo Pro: create a free account at ${site}/?customerPortal=1 using your booking email to monitor all your bookings.\nFor changes, cancellations or concerns, contact support@cleansure.ca. Please keep your monitoring link private.\n\nClean Regards\nCleanSure`
   };
   const saved = await supabase.from('cs_manual_email').insert({booking_id:b.id,recipient:draft.recipient,subject:draft.subject,body:draft.message,created_by:u.id}).select('id').single();
   if(saved.error) throw saved.error;
@@ -85,7 +85,7 @@ r.all('/job/:code', wrap(async (req, res) => {
   if (!b || !actor || !b.crm_assigned_cleaner_id || !['assigned', 'in_progress', 'completed'].includes(b.status))
     return res.sendStatus(403);
   // Legacy unpaid bookings cannot be treated as authorized for deferred payment.
-  if (b.card_setup_status !== 'succeeded' || !b.payment_consent_at || !b.payment_authorized_cents)
+  if (!(b.booking_source==='admin' ? ['cash','transfer'].includes(b.manual_payment_method) : (b.card_setup_status==='succeeded' && b.payment_consent_at && b.payment_authorized_cents)))
     return res.status(409).json({ error: 'Booking payment authorization is not ready' });
   if (req.method === 'POST') {
     const { action, rating, company } = req.body || {};
@@ -98,6 +98,7 @@ r.all('/job/:code', wrap(async (req, res) => {
     // Queue ONLY after the database has accepted an authenticated cleaner completion.
     // This never calls Stripe directly. The separate worker processes the outbox.
     if (actor === 'cleaner' && action === 'complete') {
+      if(b.booking_source==='admin')return res.json({success:true,paymentStatus:b.manual_payment_status==='received'?'offline_received':'offline_unpaid'});
       const queued = await supabase.rpc('cs_queue_completed_payment', { p_booking_id: b.id });
       if (queued.error || queued.data !== true) {
         console.error('Completion recorded, payment enqueue needs review', { bookingId: b.id, code: queued.error?.code });
