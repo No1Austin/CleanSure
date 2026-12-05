@@ -1,3 +1,4 @@
+import ProfileRating from './ProfileRating.jsx';
 import CleaningMonitor from './CleaningMonitor.jsx';
 import { useEffect, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
@@ -14,6 +15,7 @@ export default function CustomerPortal() {
   const [email, setEmail] = useState('');
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState('');
+  const [reputation,setReputation]=useState(null);
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(false);
   useEffect(() => {
@@ -27,7 +29,7 @@ export default function CustomerPortal() {
     setLoading(true);
     fetch('/api/customer/bookings', { headers: { Authorization: `Bearer ${session.access_token}` } })
       .then(async r => { const result = await r.json(); if (!r.ok) throw new Error(result.error || 'Unable to load bookings'); return result; })
-      .then(result => { if (active) { setBookings(result.bookings || []); setMessage(''); } })
+      .then(result => { if (active) { setBookings(result.bookings || []); setReputation(result.reputation); setMessage(''); } })
       .catch(error => { if (active) setMessage(error.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -52,7 +54,7 @@ export default function CustomerPortal() {
         <small><ShieldCheck size={15}/> Only bookings linked to your verified email are shown.</small>
       </form> : <div className="cs-customer-content">
         <div className="cs-customer-toolbar"><span>Signed in as <strong>{session.user.email}</strong></span><button type="button" onClick={() => customerAuth.auth.signOut()}>Sign out</button></div>
-        {loading ? <p role="status">Loading your bookings…</p> : bookings.length ? <div className="cs-customer-grid">{bookings.map(b => <article className="cs-customer-booking" key={b.id}>
+        <section className="cs-customer-panel"><h2>Your reputation</h2><ProfileRating rating={reputation} detail/></section>{loading ? <p role="status">Loading your bookings…</p> : bookings.length ? <div className="cs-customer-grid">{bookings.map(b => <article className="cs-customer-booking" key={b.id}>
           <div className="cs-customer-booking-top"><strong>{b.booking_code || 'Cleaning booking'}</strong><span>{b.status || 'Requested'}</span></div>
           <h2>{String(b.service || 'Cleaning').replace(/\b\w/g, c => c.toUpperCase())}</h2>
           <p><CalendarDays size={17}/> {b.service_date || 'Date pending'} {b.service_time || ''}</p><p>{b.service_city || 'Waterloo Region'}</p>

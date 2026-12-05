@@ -1,3 +1,4 @@
+import {profileRatings} from '../lib/profileRatings.js';
 import { bookingEmail } from '../lib/manualEmail.js';
 import { collectCancellation } from '../lib/cancellationPayment.js';
 import {isAdmin} from '../lib/adminAccess.js';
@@ -70,7 +71,8 @@ router.get('/overview', async (_req, res) => {
       if (!old.lastBooking || b.created_at > old.lastBooking) old.lastBooking = b.created_at;
       customerMap.set(key, old);
     }
-    return res.json({ bookings: bookings.data, cleaners: cleaners.data, customers: [...customerMap.values()], limitedTo: 500 });
+    const [cr,ur]=await Promise.all([profileRatings('cleaner',cleaners.data.map(c=>c.id)),profileRatings('customer',[...customerMap.keys()])]);
+    return res.json({ bookings: bookings.data, cleaners: cleaners.data.map(c=>({...c,reputation:cr.get(c.id)||null})), customers: [...customerMap.values()].map(c=>({...c,reputation:ur.get(c.email)||null})), limitedTo: 500 });
   } catch (error) { return fail(res, error, 'load overview'); }
 });
 

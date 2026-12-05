@@ -1,3 +1,4 @@
+import {profileRatings} from '../lib/profileRatings.js';
 import { Router } from 'express';
 import { authClient, supabase } from '../lib/supabase.js';
 
@@ -18,7 +19,9 @@ router.get('/bookings', async (req, res) => {
       .ilike('customer_email', user.email.trim().replace(/[\\%_]/g, '\\$&'))
       .order('created_at', { ascending: false }).limit(100);
     if (error) throw error;
-    return res.json({ bookings: data || [] });
+    const key=user.email.trim().toLowerCase();
+    const ratings=await profileRatings('customer',[key]);
+    return res.json({ bookings: data || [], reputation:ratings.get(key)||null });
   } catch (error) {
     console.error('Customer bookings failed:', error?.message);
     return res.status(500).json({ error: 'Unable to load bookings right now.' });

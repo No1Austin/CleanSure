@@ -1,3 +1,4 @@
+import {profileRatings} from '../lib/profileRatings.js';
 import {Router} from 'express';
 import {createHash} from 'node:crypto';
 import {supabase} from '../lib/supabase.js';
@@ -26,7 +27,8 @@ const fields='stripe_paid,card_setup_status,booking_code,service,service_date,se
 router.get('/assigned',async(req,res)=>{
  const {data,error}=await supabase.from('bookings').select(fields+',address,customer_nickname,notes').eq('crm_assigned_cleaner_id',req.cleanerId).in('status',['assigned','in_progress','completed']).order('service_date');
  if(error)return res.status(500).json({error:'Unable to load assignments'});
- res.json({jobs:data.map(b=>({...b,crm_assigned_cleaner_id:undefined})),supportPhone:process.env.CLEANSURE_SUPPORT_PHONE||null});
+ let ratings; try {ratings=await profileRatings('cleaner',[req.cleanerId]);} catch {return res.status(503).json({error:'Unable to load reputation'});}
+ res.json({reputation:ratings.get(req.cleanerId)||null,jobs:data.map(b=>({...b,crm_assigned_cleaner_id:undefined})),supportPhone:process.env.CLEANSURE_SUPPORT_PHONE||null});
 });
 router.get('/available',async(req,res)=>{
  const {data,error}=await supabase.from('bookings').select('id,'+fields).eq('card_setup_status','succeeded').eq('cleaners',1).is('crm_assigned_cleaner_id',null).in('status',['requested','pending','confirmed']).not('cleaner_hourly_rate','is',null).order('service_date').limit(100);
