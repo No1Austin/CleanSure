@@ -1,0 +1,16 @@
+/* Scoped styles for manual booking and customer profile; preserves existing CRM layout. */
+.crm-manual-drawer{width:min(680px,96vw);max-width:96vw;overflow-y:auto}
+.cs-admin-booking{display:grid;gap:12px}
+.cs-admin-booking h2,.cs-admin-booking h3{margin:8px 0 0}
+.cs-admin-booking label{display:grid;gap:5px;font-size:13px;font-weight:600}
+.cs-admin-booking input,.cs-admin-booking select,.cs-admin-booking textarea{width:100%;min-width:0;border:1px solid #cbd5e1;border-radius:10px;padding:10px;background:#fff;color:#172c43}
+.cs-admin-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cs-admin-booking textarea{min-height:75px}
+.cs-admin-total{display:flex;justify-content:space-between;gap:15px;padding:14px;border-radius:12px;background:#f1f7fc}
+.cs-admin-warning{color:#9a3412;background:#fff7ed;padding:10px;border-radius:8px}
+.cs-admin-note{font-size:12px;color:#64748b}
+.crm-profile-details{display:grid;gap:6px;margin:15px 0}
+.crm-profile-details p{display:flex;justify-content:space-between;gap:14px;border-bottom:1px solid #e2e8f0;padding:9px 0;margin:0}
+.crm-profile-details span{text-align:right;overflow-wrap:anywhere}
+.crm-customer-history{display:flex;width:100%;justify-content:space-between;gap:10px;align-items:center;margin:6px 0;padding:12px;text-align:left;border:1px solid #e2e8f0;border-radius:10px;background:#fff}
+@media(max-width:550px){.cs-admin-form-grid{grid-template-columns:1fr}.crm-profile-details p,.crm-customer-history{flex-direction:column;align-items:flex-start}.crm-profile-details span{text-align:left}}
