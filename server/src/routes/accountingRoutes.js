@@ -13,9 +13,11 @@ const periodSchema=z.object({from:yyyyMmDd.optional(),to:yyyyMmDd.optional()}).r
 async function authenticate(req,res,next){
  const token=/^Bearer (.+)$/.exec(req.headers.authorization||'')?.[1];
  if(!token)return res.status(401).json({error:'Sign in required'});
- const {data,error}=await supabase.auth.getUser(token);
- if(error||!data.user?.email_confirmed_at)return res.status(401).json({error:'Session expired or invalid'});
- req.user=data.user;next();
+ try{
+  const {data,error}=await supabase.auth.getUser(token);
+  if(error||!data?.user?.email_confirmed_at)return res.status(401).json({error:'Session expired or invalid'});
+  req.user=data.user;return next();
+ }catch(err){console.error('Accounting authentication:',err?.message||err);return res.status(503).json({error:'Authentication temporarily unavailable'});}
 }
 router.use(authenticate);
 const adminOnly=(req,res,next)=>isAdmin(req.user)?next():res.status(403).json({error:'Administrator access required'});
@@ -111,14 +113,35 @@ router.post('/admin/records',adminOnly,async(req,res)=>{
  return res.json({record:decorate(result.data)});
 });
 // Cash ledger uses actual payment dates, not service dates. Legacy job payouts are counted once.
+// Explicit ordering keys: cs_payment_outbox is keyed by booking_id, not id.
+// Stable ordering prevents duplicates or omissions when paging through records.
+const ACCOUNTING_ORDER_KEYS=Object.freeze({
+ cleaner_work_records:'id',
+ finance_cash_entries:'id',
+ cleaner_profiles:'id',
+ bookings:'id',
+ cs_payment_outbox:'booking_id'
+});
 async function allRows(table,columns){
- const rows=[]; for(let offset=0;;offset+=500){const {data,error}=await supabase.from(table).select(columns).order('id').range(offset,offset+499);if(error)throw error;rows.push(...data);if(data.length<500)return rows;}
+ const orderKey=ACCOUNTING_ORDER_KEYS[table];
+ if(!orderKey)throw new Error(`Unconfigured accounting table: ${table}`);
+ const rows=[];
+ for(let offset=0;;offset+=500){
+  const {data,error}=await supabase.from(table).select(columns).order(orderKey,{ascending:true}).range(offset,offset+499);
+  if(error){
+   console.error('Accounting query failed:',{table,orderKey,code:error.code,message:error.message});
+   throw new Error(`Accounting read failed for ${table}: ${error.message}`);
+  }
+  if(!Array.isArray(data))throw new Error(`Accounting read returned invalid data for ${table}`);
+  rows.push(...data);
+  if(data.length<500)return rows;
+ }
 }
 router.get('/admin/finance',adminOnly,async(req,res)=>{
  const parsed=periodSchema.safeParse(req.query);if(!parsed.success)return res.status(400).json({error:'Invalid period'});
  try{
  const [work,entries,cleaners,bookings,outbox]=await Promise.all([allRows('cleaner_work_records',select),allRows('finance_cash_entries','*'),allRows('cleaner_profiles','id,first_name,last_name,cleaner_code'),allRows('bookings','id,status,stripe_paid,payment_intent_id,payment_authorized_cents'),allRows('cs_payment_outbox','booking_id,state,authorized_cents,payment_intent_id,updated_at')]);
- const {from,to}=parsed.data;const day=v=>v?new Intl.DateTimeFormat('en-CA',{timeZone:'America/Toronto',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(v)):null;
+ const {from,to}=parsed.data;const day=v=>{if(!v)return null;const date=new Date(v);return Number.isNaN(date.getTime())?null:new Intl.DateTimeFormat('en-CA',{timeZone:'America/Toronto',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);};
  const within=d=>d&&(!from||d>=from)&&(!to||d<=to);const before=d=>d&&(!to||d<=to);
  const movements=[];const balances=new Map();let undated=0;
  // Stripe receipts come from the verified booking/outbox payment state, not a manually
@@ -143,7 +166,7 @@ router.get('/admin/finance',adminOnly,async(req,res)=>{
  if(raw.customer_payment_status==='paid'&&receiptDate&&!paidStripeBookings.has(raw.booking_id))movements.push({id:r.id+'-receipt',date:receiptDate,kind:'receipt',amount_cents:Math.round(r.customer_received*100),reference:r.booking_id});
  if(raw.customer_payment_status==='paid'&&!receiptDate||raw.cleaner_payout_status==='paid'&&!paidDate||raw.refund_cents>0||raw.customer_payment_status==='refunded')undated++;
  if(raw.cleaner_payout_status==='paid'&&paidDate)movements.push({id:r.id+'-payout',date:paidDate,kind:'payout',amount_cents:-earned,reference:r.booking_id,cleaner_id:r.cleaner_id});
- if(before(r.work_date)){const b=balances.get(r.cleaner_id)||{cleaner_id:r.cleaner_id,earned_cents:0,paid_cents:0,hours:0};b.earned_cents+=earned;if(raw.cleaner_payout_status==='paid'&&before(paidDate))b.paid_cents+=earned;if(r.work_status==='completed')b.hours+=Number(r.approved_hours);balances.set(r.cleaner_id,b);}
+ if(before(r.work_date)){const b=balances.get(r.cleaner_id)||{cleaner_id:r.cleaner_id,earned_cents:0,paid_cents:0,hours:0};b.earned_cents+=earned;if(raw.cleaner_payout_status==='paid'&&paidDate&&before(paidDate))b.paid_cents+=earned;if(r.work_status==='completed')b.hours+=Number(r.approved_hours);balances.set(r.cleaner_id,b);}
  }
  for(const e of entries)movements.push({...e,date:e.entry_date,amount_cents:e.amount_cents*(['expense','capital_out','tax_remittance'].includes(e.kind)?-1:1)});
  const sum=rows=>rows.reduce((n,r)=>n+Number(r.amount_cents),0);const period=movements.filter(r=>within(r.date));const closing=sum(movements.filter(r=>before(r.date)));const opening=from?sum(movements.filter(r=>r.date<from)):0;
