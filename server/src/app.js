@@ -1,3 +1,4 @@
+import cleanerComplianceRoutes from './routes/cleanerComplianceRoutes.js';
 import {startPaymentScheduler} from './lib/paymentScheduler.js';
 import customerRoutes from "./routes/customerRoutes.js";
 import adminManagement from "./routes/adminManagement.js";
@@ -38,6 +39,7 @@ app.use("/api", rateLimit({
 }));
 app.use('/api/cleaner-learning', cleanerLearningRoutes);
 app.use('/api/cleaner-payment', cleanerPaymentRoutes);
+app.use('/api/cleaner-compliance', cleanerComplianceRoutes);
 app.get("/api/health", (req, res) => {
   res.json({
     success: true,

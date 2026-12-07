@@ -1,0 +1,25 @@
+import {Router} from 'express';
+import multer from 'multer';
+import {randomUUID} from 'node:crypto';
+import {supabase} from '../lib/supabase.js';
+import {isAdmin} from '../lib/adminAccess.js';
+const router=Router(), upload=multer({storage:multer.memoryStorage(),limits:{fileSize:5242880,files:1,fields:0}});
+const docs=()=>supabase.from('cleaner_compliance_documents');
+const profiles=()=>supabase.from('cleaner_profiles');
+const bucket=()=>supabase.storage.from('cleaner-compliance');
+const valid=k=>['work','criminal'].includes(k);
+const safe='kind,status,updated_at,review_note,mime';
+const wrap=fn=>async(req,res,next)=>{try{await fn(req,res,next)}catch(e){console.error('Compliance request failed',e?.code||'unknown');res.status(500).json({error:'Unable to process documents. Contact support.'})}};
+const check=r=>{if(r.error)throw r.error;return r.data};
+router.use(wrap(async(req,res,next)=>{res.set('Cache-Control','no-store');const token=/^Bearer (.+)$/.exec(req.headers.authorization||'')?.[1];if(!token)return res.sendStatus(401);const r=await supabase.auth.getUser(token);if(r.error||!r.data.user?.email_confirmed_at)return res.sendStatus(401);req.user=r.data.user;next()}));
+const own=wrap(async(req,res,next)=>{req.cleaner=check(await profiles().select('id,work_authorized').eq('auth_user_id',req.user.id).eq('verification_status','approved').maybeSingle());if(!req.cleaner)return res.sendStatus(403);next()});
+const admin=(req,res,next)=>isAdmin(req.user)?next():res.sendStatus(403);
+async function summary(id){const p=check(await profiles().select('work_authorized').eq('id',id).single());const documents=check(await docs().select(safe).eq('cleaner_id',id));const payment=check(await supabase.from('cleaner_payment_settings').select('pending,verified,status').eq('cleaner_id',id).maybeSingle());const current=payment?.pending||payment?.verified;return {...p,documents,payment:{method:current?.method||null,submitted:!!current&&(current.method==='transfer'?!!current.email:!!current.path),status:payment?.status||null}}}
+router.get('/me',own,wrap(async(req,res)=>res.json(await summary(req.cleaner.id))));
+router.post('/me/declaration',own,wrap(async(req,res)=>{if(typeof req.body.authorized!=='boolean')return res.sendStatus(400);check(await profiles().update({work_authorized:req.body.authorized}).eq('id',req.cleaner.id));res.json(await summary(req.cleaner.id))}));
+router.post('/me/:kind',own,(req,res,next)=>valid(req.params.kind)?next():res.sendStatus(400),upload.single('document'),wrap(async(req,res)=>{const b=req.file?.buffer;if(!b)return res.status(400).json({error:'Select a document.'});const mime=b.subarray(0,5).toString()==='%PDF-'?'application/pdf':b.subarray(0,3).equals(Buffer.from([255,216,255]))?'image/jpeg':b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'image/png':null;if(!mime)return res.status(400).json({error:'Use PDF, JPG or PNG.'});const id=req.cleaner.id,kind=req.params.kind,path=id+'/'+randomUUID();check(await bucket().upload(path,b,{contentType:mime,upsert:false}));const old=check(await docs().select('path').eq('cleaner_id',id).eq('kind',kind).maybeSingle());const result=await docs().upsert({cleaner_id:id,kind,path,mime,status:'pending',updated_at:new Date().toISOString(),review_note:null,reviewed_by:null,reviewed_at:null});if(result.error){await bucket().remove([path]);throw result.error}if(old?.path)await bucket().remove([old.path]);res.json(await summary(id))}));
+router.get('/admin/:id',admin,wrap(async(req,res)=>res.json(await summary(req.params.id))));
+router.get('/admin/:id/:kind',admin,wrap(async(req,res)=>{if(!valid(req.params.kind))return res.sendStatus(400);const d=check(await docs().select('path,mime').eq('cleaner_id',req.params.id).eq('kind',req.params.kind).maybeSingle());if(!d)return res.sendStatus(404);const blob=check(await bucket().download(d.path));res.attachment(req.params.kind+(d.mime==='application/pdf'?'.pdf':d.mime==='image/png'?'.png':'.jpg')).type('application/octet-stream').send(Buffer.from(await blob.arrayBuffer()))}));
+router.post('/admin/:id/:kind',admin,wrap(async(req,res)=>{const {status,note,updated_at}=req.body;if(!valid(req.params.kind)||!['verified','rejected'].includes(status)||typeof note!=='string'||note.length>500||typeof updated_at!=='string'||(status==='rejected'&&!note.trim()))return res.sendStatus(400);const d=check(await docs().update({status,review_note:note,reviewed_by:req.user.id,reviewed_at:new Date().toISOString()}).eq('cleaner_id',req.params.id).eq('kind',req.params.kind).eq('updated_at',updated_at).eq('status','pending').select('kind').maybeSingle());if(!d)return res.status(409).json({error:'Document changed. Reload and review again.'});res.json(await summary(req.params.id))}));
+router.use((err,req,res,next)=>res.status(400).json({error:'Upload failed. Maximum 5 MB.'}));
+export default router;

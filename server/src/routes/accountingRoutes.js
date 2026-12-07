@@ -34,30 +34,91 @@ function totals(rows){
  const completed=rows.filter(r=>r.work_status==='completed');
  return {jobs:rows.length,completedJobs:completed.length,hoursWorked:Number(completed.reduce((n,r)=>n+Number(r.approved_hours||0),0).toFixed(2)),customerReceived:sum('customer_received'),hstCollected:sum('hst_received'),cleanerEarned:sum('cleaner_earned'),cleanerPaid:sum('cleaner_paid'),cleanerUnpaid:Number(rows.filter(r=>r.cleaner_payout_status!=='paid').reduce((n,r)=>n+r.cleaner_earned,0).toFixed(2)),companyRevenue:sum('company_revenue'),marginBeforeOtherExpenses:sum('company_margin_before_expenses')};
 }
-async function getRecords(req,res,{cleanerId}={}){
- const parsed=periodSchema.safeParse(req.query);
- if(!parsed.success)return res.status(400).json({error:'Invalid date range. Use YYYY-MM-DD.'});
- const {from,to}=parsed.data;
- let query=supabase.from('cleaner_work_records').select(select).order('work_date',{ascending:false}).limit(2000);
- if(cleanerId)query=query.eq('cleaner_id',cleanerId);
- if(from)query=query.gte('work_date',from);
- if(to)query=query.lte('work_date',to);
- const {data,error}=await query;
- if(error)return fail(res,error);
- const rows=(data||[]).map(decorate);
- const bookingIds=[...new Set(rows.map(r=>r.booking_id))];
- const cleanerIds=[...new Set(rows.map(r=>r.cleaner_id))];
- const [b,c]=await Promise.all([
-  bookingIds.length?supabase.from('bookings').select('id,booking_code,service,service_date,service_time,status').in('id',bookingIds):{data:[],error:null},
-  cleanerIds.length?supabase.from('cleaner_profiles').select('id,first_name,last_name,cleaner_code').in('id',cleanerIds):{data:[],error:null}
- ]);
- if(b.error||c.error)return fail(res,b.error||c.error);
- const bm=new Map(b.data.map(v=>[v.id,v]));const cm=new Map(c.data.map(v=>[v.id,v]));
- if(cleanerId){
-  const t=totals(rows);
-  return res.json({records:rows.map(r=>({id:r.id,work_date:r.work_date,work_status:r.work_status,scheduled_hours:r.scheduled_hours,approved_hours:r.approved_hours,compensation_mode:r.compensation_mode,hourly_rate_cents:r.hourly_rate_cents,cleaner_earned:r.cleaner_earned,cleaner_payout_status:r.cleaner_payout_status,booking:bm.get(r.booking_id)||null})),totals:{jobs:t.jobs,completedJobs:t.completedJobs,hoursWorked:t.hoursWorked,cleanerEarned:t.cleanerEarned,cleanerPaid:t.cleanerPaid,cleanerUnpaid:t.cleanerUnpaid},period:{from:from||null,to:to||null},limitedTo:2000,source:'admin-recorded'});
+// Read-only reconciliation: verified booking payment state takes precedence over a
+// manually entered work-record flag. Never write payment flags during reporting.
+function reconcileJobPayment(record, booking, outbox) {
+ const result={...record,recorded_customer_payment_status:record.customer_payment_status,payment_source:'work_record',payment_review_required:false,payment_review_reason:null};
+ if(!booking || booking.stripe_paid!==true || !booking.payment_intent_id)return result;
+ if(!outbox || outbox.state!=='paid'){
+  result.payment_review_required=true;
+  result.payment_review_reason='Booking marked paid but payment queue is not confirmed paid';
+  return result;
  }
- return res.json({records:rows.map(r=>({...r,booking:bm.get(r.booking_id)||null,cleaner:cm.get(r.cleaner_id)||null})),totals:totals(rows),period:{from:from||null,to:to||null},limitedTo:2000,source:'admin-recorded; not verified against payment processor'});
+ if(outbox.payment_intent_id && outbox.payment_intent_id!==booking.payment_intent_id){
+  result.payment_review_required=true;
+  result.payment_review_reason='PaymentIntent mismatch between booking and payment queue';
+  return result;
+ }
+ const amount=Number(outbox.authorized_cents ?? booking.payment_authorized_cents);
+ if(!Number.isSafeInteger(amount) || amount<=0){
+  result.payment_review_required=true;
+  result.payment_review_reason='Missing or invalid verified payment amount';
+  return result;
+ }
+ // Refunds/disputes are not yet reconciled with Stripe's balance transactions.
+ // Do not silently report the receipt as final net revenue.
+ const recordedTax=Number(record.hst_collected_cents||0);
+ const recordedSubtotal=Number(record.customer_subtotal_cents||0);
+ const taxVerified=Number.isSafeInteger(recordedTax) && recordedTax>=0 &&
+  Number.isSafeInteger(recordedSubtotal) && recordedSubtotal>=0 &&
+  recordedSubtotal+recordedTax===amount;
+ const tax=taxVerified?recordedTax:0;
+ const earned=Math.round(Number(record.cleaner_earned||0)*100);
+ result.customer_payment_status='paid';
+ result.customer_received=money(amount);
+ result.hst_received=taxVerified?money(tax):null;
+ result.company_revenue=taxVerified?money(amount-tax):null;
+ result.company_margin_before_expenses=taxVerified?money(amount-tax-earned):null;
+ result.payment_source='stripe_booking_record';
+ result.payment_intent_id=booking.payment_intent_id;
+ result.payment_review_required=!taxVerified || Number(record.refund_cents||0)>0;
+ result.payment_review_reason=!taxVerified?'HST/subtotal not reconciled to verified gross receipt; revenue and margin withheld':
+  Number(record.refund_cents||0)>0?'Refund needs independent Stripe reconciliation':null;
+ return result;
+}
+async function getRecords(req,res,{cleanerId}={}){
+ try{
+  const parsed=periodSchema.safeParse(req.query);
+  if(!parsed.success)return res.status(400).json({error:'Invalid date range. Use YYYY-MM-DD.'});
+  const {from,to}=parsed.data;
+  let query=supabase.from('cleaner_work_records').select(select).order('work_date',{ascending:false}).limit(2000);
+  if(cleanerId)query=query.eq('cleaner_id',cleanerId);
+  if(from)query=query.gte('work_date',from);
+  if(to)query=query.lte('work_date',to);
+  const {data,error}=await query;
+  if(error)return fail(res,error);
+  const rawRows=data||[];
+  const bookingIds=[...new Set(rawRows.map(r=>r.booking_id).filter(Boolean))];
+  const cleanerIds=[...new Set(rawRows.map(r=>r.cleaner_id).filter(Boolean))];
+  const [b,c,o]=await Promise.all([
+   bookingIds.length?supabase.from('bookings').select('id,booking_code,service,service_date,service_time,status,stripe_paid,payment_intent_id,payment_authorized_cents').in('id',bookingIds):Promise.resolve({data:[],error:null}),
+   cleanerIds.length?supabase.from('cleaner_profiles').select('id,first_name,last_name,cleaner_code').in('id',cleanerIds):Promise.resolve({data:[],error:null}),
+   // The cleaner-facing route must not expose or fetch payment processor details.
+   !cleanerId&&bookingIds.length?supabase.from('cs_payment_outbox').select('booking_id,state,authorized_cents,payment_intent_id').in('booking_id',bookingIds):Promise.resolve({data:[],error:null})
+  ]);
+  if(b.error||c.error||o.error)return fail(res,b.error||c.error||o.error);
+  const bm=new Map((b.data||[]).map(v=>[v.id,v]));
+  const cm=new Map((c.data||[]).map(v=>[v.id,v]));
+  const om=new Map((o.data||[]).map(v=>[v.booking_id,v]));
+  const rows=rawRows.map(raw=>{
+   const decorated=decorate(raw);
+   return cleanerId?decorated:reconcileJobPayment(decorated,bm.get(raw.booking_id),om.get(raw.booking_id));
+  });
+  if(cleanerId){
+   const t=totals(rows);
+   return res.json({records:rows.map(r=>({id:r.id,work_date:r.work_date,work_status:r.work_status,scheduled_hours:r.scheduled_hours,approved_hours:r.approved_hours,compensation_mode:r.compensation_mode,hourly_rate_cents:r.hourly_rate_cents,cleaner_earned:r.cleaner_earned,cleaner_payout_status:r.cleaner_payout_status,booking:bm.get(r.booking_id)||null})),totals:{jobs:t.jobs,completedJobs:t.completedJobs,hoursWorked:t.hoursWorked,cleanerEarned:t.cleanerEarned,cleanerPaid:t.cleanerPaid,cleanerUnpaid:t.cleanerUnpaid},period:{from:from||null,to:to||null},limitedTo:2000,source:'admin-recorded'});
+  }
+  const t=totals(rows);
+  const unverified=rows.filter(r=>r.payment_review_required);
+  // If tax is not verified, omit derived revenue/margin totals rather than
+  // publishing misleading financial results.
+  if(rows.some(r=>r.payment_source==='stripe_booking_record' && r.hst_received===null)){
+   t.hstCollected=null;
+   t.companyRevenue=null;
+   t.marginBeforeOtherExpenses=null;
+  }
+  return res.json({records:rows.map(r=>({...r,booking:bm.get(r.booking_id)||null,cleaner:cm.get(r.cleaner_id)||null})),totals:t,payment_review_count:unverified.length,period:{from:from||null,to:to||null},limitedTo:2000,source:'reconciled booking/outbox receipt flags; refunds and tax require review'});
+ }catch(err){return fail(res,err)}
 }
 router.get('/admin/overview',adminOnly,(req,res)=>getRecords(req,res));
 router.get('/cleaner/me',async(req,res)=>{
