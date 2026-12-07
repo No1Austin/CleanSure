@@ -8,10 +8,10 @@ import { supabase, authClient } from '../lib/supabase.js';
 const router=Router();
 const hash=v=>createHash('sha256').update(v).digest('hex');
 const limiter=rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:'draft-8',legacyHeaders:false});
-const registerSchema=z.object({token:z.string().regex(/^[0-9a-f]{64}$/),cleanerId:z.string().regex(/^[A-Z]{3}[0-9]{6}$/),password:z.string().min(12).max(128)});
+const registerSchema=z.object({token:z.string().regex(/^[0-9a-f]{64}$/),cleanerId:z.string().max(100).transform(v=>v.replace(/[\s\u200B-\u200D\uFEFF-]/g,'').toUpperCase()).pipe(z.string().regex(/^[A-Z]{3}[0-9]{6}$/)),password:z.string().min(12).max(128)});
 router.post('/register',limiter,async(req,res)=>{
  const parsed=registerSchema.safeParse(req.body);
- if(!parsed.success)return res.status(400).json({error:'Invalid registration details. Password must have at least 12 characters.'});
+ if(!parsed.success)return res.status(400).json({error:'Check your Cleaner ID and invitation link. Password must have at least 12 characters.'});
  const {token,cleanerId,password}=parsed.data;
  const {data:profile,error}=await supabase.from('cleaner_profiles').select('id,email,auth_user_id,invite_expires_at,verification_status').eq('cleaner_code',cleanerId).eq('invite_token_hash',hash(token)).maybeSingle();
  if(error)return res.status(500).json({error:'Registration temporarily unavailable.'});
@@ -101,8 +101,8 @@ router.post('/admin/applications/:id/invitation',auth,requireAdmin,adminLimiter,
  const updated=await supabase.from('cleaner_profiles').update({invite_token_hash:tokenHash,invite_expires_at:expiresAt}).eq('id',id.data).is('auth_user_id',null).select('id').maybeSingle();
  if(updated.error||!updated.data)return res.status(409).json({error:'Unable to issue invitation. Refresh the application.'});
  const base=(process.env.PUBLIC_SITE_URL||'http://localhost:5173').replace(/\/$/,'');
- const url=base+'/?cleanerInvite='+encodeURIComponent(token);
- return res.json({recipient:profile.email,subject:'CleanSure — Your Cleaner Registration Details',body:`Hello ${profile.first_name},\n\nThank you for applying to join CleanSure!\n\nWe have received your application.\n\nYour Cleaner ID: ${profile.cleaner_code}\n\nCreate your account using this secure link (valid for 7 days):\n${url}\n`,expiresAt});
+ const url=base+'/?cleanerInvite='+encodeURIComponent(token)+'&cleanerId='+encodeURIComponent(profile.cleaner_code);
+ return res.json({recipient:profile.email,subject:'CleanSure — Your Cleaner Registration Details',body:`Hello ${profile.first_name},\n\nThank you for applying to join CleanSure!\n\nWe have received your application.\n\nYour Cleaner ID: ${profile.cleaner_code}\n\nOpen this secure link to create your password. Your Cleaner ID is filled in automatically (valid for 7 days):\n${url}\n`,expiresAt});
 });
 router.post('/admin/applications/:id/email-sent',auth,requireAdmin,async(req,res)=>{
  const id=z.string().uuid().safeParse(req.params.id);
