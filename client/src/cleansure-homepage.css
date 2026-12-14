@@ -86,3 +86,24 @@
 @keyframes cs-bubble-splash {0%,65%{opacity:0;transform:scale(.8)}66%{opacity:1;transform:scale(1)}73%,100%{opacity:0;transform:scale(1.65)}}
 @media(max-width:700px){.cs-rainbow-bubbles > span:nth-child(n+4){display:none}.cs-rainbow-bubbles > span{max-width:48px;max-height:48px}}
 @media print{.cs-rainbow-bubbles{display:none !important}}
+
+/* CleanSure service card photography (2026-12) */
+.cs-public .service-card{padding:0;overflow:hidden;align-items:stretch}
+.cs-public .service-card .service-photo-link{display:block;margin:0;overflow:hidden;width:100%;flex-shrink:0}
+.cs-public .service-card .service-photo{display:block;width:100%;height:auto;aspect-ratio: 440 / 270;object-fit:cover;transition:transform .25s ease}
+.cs-public .service-card:hover .service-photo{transform:scale(1.035)}
+.cs-public .service-card h3{margin:22px 24px 8px}
+.cs-public .service-card p{margin:0 24px 22px;flex-grow:1}
+.cs-public .service-card>a:not(.service-photo-link){margin:0 24px 24px}
+.cs-public .service-card h3 a{display:inline;color:inherit;margin:0}
+@media(prefers-reduced-motion:reduce){.cs-public .service-card .service-photo{transition:none}.cs-public .service-card:hover .service-photo{transform:none}}
+
+/* Service photo alignment correction: consistent crop and focal points */
+.cs-public .service-card .service-photo {
+  width: 100%; aspect-ratio: 440 / 270; height: auto;
+  object-fit: cover; object-position: 50% 50%;
+}
+.cs-public .service-card:nth-child(1) .service-photo {object-position: 50% 42%;}
+.cs-public .service-card:nth-child(2) .service-photo {object-position: 50% 38%;}
+.cs-public .service-card:nth-child(3) .service-photo {object-position: 55% 50%;}
+.cs-public .service-card:nth-child(4) .service-photo {object-position: 50% 40%;}
