@@ -87,23 +87,86 @@
 @media(max-width:700px){.cs-rainbow-bubbles > span:nth-child(n+4){display:none}.cs-rainbow-bubbles > span{max-width:48px;max-height:48px}}
 @media print{.cs-rainbow-bubbles{display:none !important}}
 
-/* CleanSure service card photography (2026-12) */
-.cs-public .service-card{padding:0;overflow:hidden;align-items:stretch}
-.cs-public .service-card .service-photo-link{display:block;margin:0;overflow:hidden;width:100%;flex-shrink:0}
-.cs-public .service-card .service-photo{display:block;width:100%;height:auto;aspect-ratio: 440 / 270;object-fit:cover;transition:transform .25s ease}
-.cs-public .service-card:hover .service-photo{transform:scale(1.035)}
-.cs-public .service-card h3{margin:22px 24px 8px}
-.cs-public .service-card p{margin:0 24px 22px;flex-grow:1}
-.cs-public .service-card>a:not(.service-photo-link){margin:0 24px 24px}
-.cs-public .service-card h3 a{display:inline;color:inherit;margin:0}
-@media(prefers-reduced-motion:reduce){.cs-public .service-card .service-photo{transition:none}.cs-public .service-card:hover .service-photo{transform:none}}
+/* Quote-first lead flow — separate from secure booking and Stripe. */
+.cs-quote-section{padding:clamp(56px,7vw,104px) 0;background:#f3faf7;scroll-margin-top:90px}
+.cs-quote-layout{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);align-items:start;gap:clamp(24px,5vw,80px)}
+.cs-quote-intro h2{font-size:clamp(2.1rem,4vw,3.8rem);line-height:1.12;letter-spacing:-.04em;color:#103c32;margin:12px 0 18px}
+.cs-quote-intro p{font-size:1.07rem;line-height:1.7;color:#536a62}
+.cs-quote-note{font-size:.88rem!important;line-height:1.55!important;color:#5c7069!important;margin-top:16px}
+.cs-quote-card{background:white;border:1px solid #d8e8e1;border-radius:24px;padding:clamp(20px,3vw,36px);box-shadow:0 18px 48px rgba(9,66,47,.07)}
+.cs-quote-card h3{margin:0 0 24px;font-size:1.4rem;color:#103c32}
+.cs-quote-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.cs-quote-fields .form-field{min-width:0}
+.cs-quote-fields input,.cs-quote-fields select{width:100%;max-width:100%}
+.cs-quote-button{margin-top:24px;width:100%;justify-content:center}
+.cs-quote-result h3{font-size:clamp(2rem,4vw,3rem);margin:12px 0}
+.cs-quote-result h3 small{display:block;font-size:.85rem;font-weight:500;letter-spacing:0;color:#5a7068;margin-top:6px}
+.cs-quote-breakdown{border-top:1px solid #e2ede8;border-bottom:1px solid #e2ede8;padding:12px 0;margin:22px 0}
+.cs-quote-breakdown>div{display:flex;justify-content:space-between;gap:20px;padding:9px 0}
+.cs-quote-breakdown>div:last-child{font-weight:700;color:#0c5347;border-top:1px solid #e2ede8}
+.cs-quote-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+@media(max-width:850px){.cs-quote-layout{grid-template-columns:1fr}.cs-quote-fields{grid-template-columns:1fr}}
 
-/* Service photo alignment correction: consistent crop and focal points */
-.cs-public .service-card .service-photo {
-  width: 100%; aspect-ratio: 440 / 270; height: auto;
-  object-fit: cover; object-position: 50% 50%;
+/* 2026-12: hero slideshow + restored service photography. */
+.cs-public .cs-hero-slider{position:relative;isolation:isolate;min-height:610px;display:flex;align-items:center;background:#093f35;color:white}
+.cs-public .cs-hero-images,.cs-public .cs-hero-overlay{position:absolute;inset:0;pointer-events:none}
+.cs-public .cs-hero-images{z-index:-3;overflow:hidden}
+.cs-public .cs-hero-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center center;opacity:0;transition:opacity 900ms ease}
+.cs-public .cs-hero-image.is-active{opacity:1}
+.cs-public .cs-hero-overlay{z-index:-2;background:linear-gradient(90deg,rgba(4,43,36,.91) 0%,rgba(4,43,36,.82) 29%,rgba(4,43,36,.48) 51%,rgba(4,43,36,.05) 82%)}
+.cs-public .cs-hero-content{padding-block:82px 64px;min-height:610px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center}
+.cs-public .cs-hero-slider h1,.cs-public .cs-hero-slider h1 em{color:#fff}
+.cs-public .cs-hero-slider h1 em{color:#b9f4d8}
+.cs-public .cs-hero-slider p{color:#f2fff9}
+.cs-public .cs-hero-controls{display:flex;gap:11px;align-items:center;margin-top:34px}
+.cs-public .cs-hero-dot{width:12px;height:12px;border:2px solid #fff;border-radius:999px;background:transparent;padding:0;cursor:pointer;transition:width .2s,background .2s}
+.cs-public .cs-hero-dot.is-active{width:33px;background:#fff}
+.cs-public .cs-hero-dot:focus-visible{outline:3px solid #a7f3d0;outline-offset:4px}
+.cs-public .service-card{overflow:hidden;padding:0 22px 24px}
+.cs-public .cs-service-photo{width:calc(100% + 44px);height:175px;margin-inline:-22px;overflow:hidden;background:#e3f5ed;flex:none}
+.cs-public .cs-service-photo img{display:block;width:100%;height:100%;object-fit:cover;object-position:center center}
+.cs-public .service-card:nth-child(1) .cs-service-photo img{object-position:center 35%}
+.cs-public .service-card:nth-child(2) .cs-service-photo img{object-position:center 38%}
+.cs-public .service-card:nth-child(3) .cs-service-photo img{object-position:center 50%}
+.cs-public .service-card:nth-child(4) .cs-service-photo img{object-position:center 38%}
+@media(max-width:700px){
+ .cs-public .cs-hero-slider{min-height:620px;display:flex;align-items:flex-end}
+ .cs-public .cs-hero-content{min-height:620px;padding:245px 0 36px;justify-content:flex-end}
+ .cs-public .cs-hero-image{object-position:65% center}
+ .cs-public .cs-hero-overlay{display:block;background:linear-gradient(180deg,rgba(4,43,36,.10) 0%,rgba(4,43,36,.52) 30%,rgba(4,43,36,.95) 62%,rgba(4,43,36,.98) 100%)}
+ .cs-public .cs-hero-slider h1{font-size:clamp(36px,9vw,52px);margin:12px 0}
+ .cs-public .cs-hero-slider p{font-size:15px}
+ .cs-public .cs-hero-controls{margin-top:22px}
+ .cs-public .cs-service-photo{width:calc(100% + 28px);margin-inline:-14px;height:145px}
 }
-.cs-public .service-card:nth-child(1) .service-photo {object-position: 50% 42%;}
-.cs-public .service-card:nth-child(2) .service-photo {object-position: 50% 38%;}
-.cs-public .service-card:nth-child(3) .service-photo {object-position: 55% 50%;}
-.cs-public .service-card:nth-child(4) .service-photo {object-position: 50% 40%;}
+@media(prefers-reduced-motion:reduce){.cs-public .cs-hero-image{transition:none}}
+
+/* Smooth, quicker homepage hero rotation */
+.cs-public .cs-hero-image {
+  transform: scale(1.045);
+  transition: opacity 750ms cubic-bezier(.4,0,.2,1), transform 3800ms ease-out;
+  will-change: opacity, transform;
+}
+.cs-public .cs-hero-image.is-active { opacity: 1; transform: scale(1); }
+@keyframes cs-hero-copy-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.cs-public .cs-hero-copy-in { animation: cs-hero-copy-enter 560ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .cs-public .cs-hero-image { transition: none; transform: none; will-change: auto; }
+  .cs-public .cs-hero-copy-in { animation: none; }
+}
+
+/* Hero typography contrast: white and ash, never green-on-green. */
+.cs-public .cs-hero-slider h1,
+.cs-public .cs-hero-slider h1 em,
+.cs-public .cs-hero-slider .eyebrow,
+.cs-public .cs-hero-slider .eyebrow.light { color: #ffffff !important; }
+.cs-public .cs-hero-slider p,
+.cs-public .cs-hero-slider .hero-trust,
+.cs-public .cs-hero-slider .hero-trust *,
+.cs-public .cs-hero-slider .hero-subtitle { color: #e5e7eb !important; }
+.cs-public .cs-hero-slider h1 em { font-style: normal; }
+.cs-public .cs-hero-slider h1,
+.cs-public .cs-hero-slider p { text-shadow: 0 2px 14px rgba(0,0,0,.35); }
