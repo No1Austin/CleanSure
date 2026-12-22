@@ -110,7 +110,7 @@ router.post('/email-drafts/:id/sent',async(req,res)=>{
 router.get('/overview', async (_req, res) => {
   try {
     const [bookings, cleaners] = await Promise.all([
-      supabase.from('bookings').select('id,booking_code,customer_name,customer_email,customer_phone,address,service,service_date,service_time,hours,cleaners,notes,estimated_total,cleaner_hourly_rate,booking_source,booking_channel,manual_payment_method,manual_payment_status,manual_payment_reference,status,crm_payment_status,crm_tags,crm_assigned_cleaner_id,stripe_paid,card_setup_status,payment_authorized_cents,cancellation_fee_cents,cancellation_payment_status,cancellation_reason,assigned_at,customer_started,cleaner_started,customer_completed,cleaner_completed,cleaner_rating,customer_rating,company_rating,created_at').order('created_at', { ascending: false }).limit(500),
+      supabase.from('bookings').select('id,booking_code,customer_name,customer_email,customer_phone,address,service,service_date,service_time,hours,cleaners,notes,estimated_total,cleaner_hourly_rate,booking_source,booking_channel,manual_payment_method,manual_payment_status,manual_payment_reference,status,crm_payment_status,crm_tags,crm_priority,crm_assigned_cleaner_id,stripe_paid,card_setup_status,payment_authorized_cents,cancellation_fee_cents,cancellation_payment_status,cancellation_reason,assigned_at,customer_started,cleaner_started,customer_completed,cleaner_completed,cleaner_rating,customer_rating,company_rating,created_at').order('created_at', { ascending: false }).limit(500),
       supabase.from('cleaner_profiles').select('id,cleaner_code,first_name,last_name,email,phone,city,specialty,years_experience,equipment,equipment_other,verification_status,auth_user_id,profile_photo_path,crm_tags,created_at').order('created_at', { ascending: false }).limit(500)
     ]);
     console.info('CRM overview result', {bookings:bookings.data?.length ?? null,cleaners:cleaners.data?.length ?? null,bookingError:bookings.error?.code||null,cleanerError:cleaners.error?.code||null});
@@ -223,6 +223,41 @@ router.post('/bookings/:id/cancel', async (req,res)=>{
   return res.json({success:true,cancellation:data});
 });
 
+// Administrative reconciliation is limited to internally created bookings. Never fabricate Stripe receipts.
+router.get('/bookings/:id/history', async (req,res)=>{
+ if(!uuid.safeParse(req.params.id).success)return res.status(400).json({error:'Invalid booking ID'});
+ const {data,error}=await supabase.from('cs_booking_admin_events').select('id,field,old_value,new_value,reason,admin_email,created_at').eq('booking_id',req.params.id).order('created_at',{ascending:false}).limit(100);
+ if(error)return fail(res,error,'load booking history');
+ return res.json({events:data||[]});
+});
+router.post('/bookings/:id/manual-update',async(req,res)=>{
+ if(!uuid.safeParse(req.params.id).success)return res.status(400).json({error:'Invalid booking ID'});
+ const parsed=z.object({field:z.enum(['status','priority','payment']),value:z.string().min(1).max(50),reason:z.string().trim().min(5).max(1000),paymentReference:z.string().trim().max(200).optional()}).strict().safeParse(req.body);
+ if(!parsed.success)return res.status(400).json({error:'Invalid update; provide a reason of at least five characters'});
+ const {field,value,reason,paymentReference}=parsed.data;
+ const allowed=field==='status'?['requested','pending','confirmed','assigned','in_progress','completed','expired']:field==='priority'?['normal','urgent']:['unpaid','received'];
+ if(!allowed.includes(value))return res.status(400).json({error:'Unsupported manual change'});
+ const {data:b,error:readError}=await supabase.from('bookings').select('id,booking_source,booking_channel,status,crm_payment_status,manual_payment_status,manual_payment_method,manual_payment_reference,stripe_paid,stripe_session,card_setup_status,crm_assigned_cleaner_id').eq('id',req.params.id).maybeSingle();
+ if(readError)return fail(res,readError,'read booking');
+ if(!b)return res.status(404).json({error:'Booking not found'});
+ if(!b.booking_source && !b.booking_channel?.startsWith('manual'))return res.status(409).json({error:'Manual reconciliation is restricted to internally created bookings'});
+ if(b.stripe_paid||b.stripe_session||b.card_setup_status==='succeeded')return res.status(409).json({error:'Stripe-linked bookings must use verified payment and lifecycle workflows'});
+ if(['cancelled','expired'].includes(b.status)&&field==='status')return res.status(409).json({error:'Closed bookings cannot be manually reopened'});
+ if(field==='status'&&value==='completed'&&!b.crm_assigned_cleaner_id)return res.status(409).json({error:'Assign a cleaner before completing a booking'});
+ if(field==='status'&&value==='assigned'&&!b.crm_assigned_cleaner_id)return res.status(409).json({error:'Assign a cleaner first'});
+ if(field==='payment'&&value==='received'&&(!paymentReference||paymentReference.length<3))return res.status(400).json({error:'A payment reference is required'});
+ const column=field==='status'?'status':field==='priority'?'crm_priority':'manual_payment_status';
+ const previous=field==='priority'?'normal':String(b[column]||'unpaid');
+ if(field!=='priority'&&previous===value)return res.json({success:true,unchanged:true});
+ const patch=field==='payment'?{manual_payment_status:value,manual_payment_reference:value==='received'?paymentReference:null,manual_payment_received_at:value==='received'?new Date().toISOString():null,manual_payment_verified_by:value==='received'?req.adminId:null,crm_payment_status:value==='received'?'paid':'unpaid'}:{[column]:value};
+ const {data:updated,error:updateError}=await supabase.from('bookings').update(patch).eq('id',b.id).eq('status',b.status).select('id').maybeSingle();
+ if(updateError)return fail(res,updateError,'reconcile booking');
+ if(!updated)return res.status(409).json({error:'Booking changed; refresh and try again'});
+ const {data:user}=await supabase.auth.admin.getUserById(req.adminId);
+ const {error:auditError}=await supabase.from('cs_booking_admin_events').insert({booking_id:b.id,field,old_value:previous,new_value:value,reason,admin_id:req.adminId,admin_email:user?.user?.email||'Admin',payment_reference:field==='payment'?paymentReference||null:null});
+ if(auditError){console.error('Booking audit failed',auditError);return res.status(500).json({error:'Booking updated but audit logging failed. Contact support before further changes.'});}
+ return res.json({success:true});
+});
 router.patch('/bookings/:id', async (req, res) => {
   if (!uuid.safeParse(req.params.id).success) return res.status(400).json({ error: 'Invalid booking ID' });
   const schema = z.object({ status: z.enum(allowedStatuses).optional(), paymentStatus: z.enum(allowedPayments).optional(), tags: z.array(z.string().trim().min(1).max(32)).max(15).optional() }).strict();
