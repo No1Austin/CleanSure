@@ -237,17 +237,17 @@ router.post('/bookings/:id/manual-update',async(req,res)=>{
  const {field,value,reason,paymentReference}=parsed.data;
  const allowed=field==='status'?['requested','pending','confirmed','assigned','in_progress','completed','expired']:field==='priority'?['normal','urgent']:['unpaid','received'];
  if(!allowed.includes(value))return res.status(400).json({error:'Unsupported manual change'});
- const {data:b,error:readError}=await supabase.from('bookings').select('id,booking_source,booking_channel,status,crm_payment_status,manual_payment_status,manual_payment_method,manual_payment_reference,stripe_paid,stripe_session,card_setup_status,crm_assigned_cleaner_id').eq('id',req.params.id).maybeSingle();
+ const {data:b,error:readError}=await supabase.from('bookings').select('id,booking_source,booking_channel,status,crm_payment_status,manual_payment_status,manual_payment_method,manual_payment_reference,stripe_paid,stripe_session,card_setup_status,crm_assigned_cleaner_id,crm_priority').eq('id',req.params.id).maybeSingle();
  if(readError)return fail(res,readError,'read booking');
  if(!b)return res.status(404).json({error:'Booking not found'});
- if(!b.booking_source && !b.booking_channel?.startsWith('manual'))return res.status(409).json({error:'Manual reconciliation is restricted to internally created bookings'});
- if(b.stripe_paid||b.stripe_session||b.card_setup_status==='succeeded')return res.status(409).json({error:'Stripe-linked bookings must use verified payment and lifecycle workflows'});
- if(['cancelled','expired'].includes(b.status)&&field==='status')return res.status(409).json({error:'Closed bookings cannot be manually reopened'});
+ if(field==='payment' && b.booking_source!=='admin')return res.status(409).json({error:'Offline payment recording is available only for admin-created cash or transfer bookings'});
+ if(field==='payment'&&(b.stripe_paid||b.stripe_session||b.card_setup_status==='succeeded'))return res.status(409).json({error:'Stripe-linked payments cannot be manually overridden'});
+ if(['cancelled','expired'].includes(b.status)&&field==='status'&&value!==b.status)return res.status(409).json({error:'Closed bookings cannot be reopened through this control'});
  if(field==='status'&&value==='completed'&&!b.crm_assigned_cleaner_id)return res.status(409).json({error:'Assign a cleaner before completing a booking'});
  if(field==='status'&&value==='assigned'&&!b.crm_assigned_cleaner_id)return res.status(409).json({error:'Assign a cleaner first'});
  if(field==='payment'&&value==='received'&&(!paymentReference||paymentReference.length<3))return res.status(400).json({error:'A payment reference is required'});
  const column=field==='status'?'status':field==='priority'?'crm_priority':'manual_payment_status';
- const previous=field==='priority'?'normal':String(b[column]||'unpaid');
+ const previous=field==='priority'?String(b.crm_priority||'normal'):String(b[column]||'unpaid');
  if(field!=='priority'&&previous===value)return res.json({success:true,unchanged:true});
  const patch=field==='payment'?{manual_payment_status:value,manual_payment_reference:value==='received'?paymentReference:null,manual_payment_received_at:value==='received'?new Date().toISOString():null,manual_payment_verified_by:value==='received'?req.adminId:null,crm_payment_status:value==='received'?'paid':'unpaid'}:{[column]:value};
  const {data:updated,error:updateError}=await supabase.from('bookings').update(patch).eq('id',b.id).eq('status',b.status).select('id').maybeSingle();
@@ -289,7 +289,7 @@ router.patch('/cleaners/:id', async (req, res) => {
 
 router.post('/bookings/:id/assign', async (req, res) => {
   if (!uuid.safeParse(req.params.id).success) return res.status(400).json({ error: 'Invalid booking ID' });
-  const p = z.object({ cleanerId: uuid, expectedCleanerId: uuid.nullable() }).safeParse(req.body);
+  const p = z.object({ cleanerId: uuid, expectedCleanerId: uuid.nullable(), adminOverride:z.boolean().optional(), reason:z.string().trim().min(8).max(1000).optional() }).strict().safeParse(req.body);
   if (!p.success) return res.status(400).json({ error: 'Choose a cleaner' });
   try {
     const { data: cleaner, error: ce } = await supabase.from('cleaner_profiles').select('id,verification_status,auth_user_id').eq('id', p.data.cleanerId).maybeSingle();
@@ -297,13 +297,16 @@ router.post('/bookings/:id/assign', async (req, res) => {
     if (!cleaner || cleaner.verification_status !== 'approved' || !cleaner.auth_user_id) return res.status(409).json({ error: 'Cleaner must be approved and registered' });
     const {data:target,error:te}=await supabase.from('bookings').select('booking_source,manual_payment_method,manual_payment_status,card_setup_status').eq('id',req.params.id).maybeSingle();
     if(te||!target)return res.status(404).json({error:'Booking unavailable'});
-    if(target.booking_source==='admin' ? !['cash','transfer'].includes(target.manual_payment_method) : target.card_setup_status!=='succeeded')return res.status(409).json({error:'Payment authorization or verified offline receipt required'});
+    const paymentReady=target.booking_source==='admin'?['cash','transfer'].includes(target.manual_payment_method):target.card_setup_status==='succeeded';
+    if(!paymentReady && (!p.data.adminOverride||!p.data.reason))return res.status(409).json({error:'Payment authorization is missing. Explicit admin override and an audit reason are required; assignment will not charge the customer.'});
     let assignment = supabase.from('bookings').update({ crm_assigned_cleaner_id: cleaner.id, status: 'assigned' }).eq('id', req.params.id).is('customer_started',null).is('cleaner_started',null).eq('cleaners',1).in('status', ['requested', 'pending', 'confirmed', 'assigned']);
-    if(target.booking_source==='admin')assignment=assignment.eq('booking_source','admin').in('manual_payment_method',['cash','transfer']);
-    else assignment=assignment.eq('card_setup_status','succeeded');
+    if(paymentReady){if(target.booking_source==='admin')assignment=assignment.eq('booking_source','admin').in('manual_payment_method',['cash','transfer']);else assignment=assignment.eq('card_setup_status','succeeded');}
     const {data,error}=await (p.data.expectedCleanerId ? assignment.eq('crm_assigned_cleaner_id',p.data.expectedCleanerId) : assignment.is('crm_assigned_cleaner_id',null)).select('id').maybeSingle();
     if (error) return fail(res, error, 'assign booking');
     if (!data) return res.status(409).json({ error: 'Booking unavailable for assignment' });
+    const {data:user}=await supabase.auth.admin.getUserById(req.adminId);
+    const {error:auditError}=await supabase.from('cs_booking_admin_events').insert({booking_id:req.params.id,field:'assignment',old_value:p.data.expectedCleanerId||null,new_value:cleaner.id,reason:p.data.reason||'Assigned approved cleaner via admin dashboard',admin_id:req.adminId,admin_email:user?.user?.email||'Admin'});
+    if(auditError){console.error('Assignment audit failed',auditError);return res.status(500).json({error:'Cleaner assigned, but audit logging failed. Contact support.'});}
     return res.json({ success: true });
   } catch (error) { return fail(res, error, 'assign booking'); }
 });
