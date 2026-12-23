@@ -48,7 +48,7 @@ const manualBookingSchema = z.object({
   pets:z.enum(['yes','no']).default('no'), lastCleaned:z.enum(['within_week','over_week']).default('within_week'),
   supplies:z.enum(['customer','company']).default('company'),
   source:z.enum(['phone','whatsapp','email','referral','walk_in','other']),
-  paymentMethod:z.enum(['cash','transfer','card']),
+  paymentMethod:z.enum(['cash','transfer','card','complimentary']),
   notes:z.string().max(2000).default('')
 }).strict();
 router.post('/bookings/manual', async (req,res)=>{
@@ -60,7 +60,8 @@ router.post('/bookings/manual', async (req,res)=>{
   if(b.paymentMethod==='card')return res.status(409).json({error:'Card bookings require a customer-facing Stripe authorization link. This patch supports cash and transfer only until that link is integrated.'});
   const premium=Number(b.pets==='yes')+Number(b.lastCleaned==='over_week');
   const hourly=35+premium, cleanerHourly=21+premium;
-  const subtotal=hourly*b.hours;
+  const complimentary=b.paymentMethod==='complimentary';
+  const subtotal=complimentary?0:hourly*b.hours;
   const hst=Math.round(subtotal*100*0.13)/100;
   const total=Number((subtotal+hst).toFixed(2));
   const {data,error}=await supabase.from('bookings').insert({
@@ -71,12 +72,12 @@ router.post('/bookings/manual', async (req,res)=>{
     service_city:b.city,customer_nickname:b.nickname||b.name,last_cleaned:b.lastCleaned,
     cleaner_hourly_rate:cleanerHourly,hourly_rate:hourly,
     estimated_subtotal:subtotal,estimated_hst:hst,estimated_total:total,
-    booking_source:'admin',booking_channel:b.source,manual_payment_method:b.paymentMethod,
+    booking_source:'admin',booking_channel:b.source,manual_payment_method:complimentary?'cash':b.paymentMethod,crm_complimentary:complimentary,
     manual_payment_status:'unpaid',manual_created_by:req.adminId,
     crm_payment_status:'unpaid',status:'requested'
   }).select('id,booking_code,status,estimated_total').single();
   if(error)return fail(res,error,'create manual booking');
-  return res.status(201).json({success:true,booking:data,message:'Manual booking created. Record receipt of payment before dispatch.'});
+  return res.status(201).json({success:true,booking:data,message:'Admin booking created. You can assign an approved cleaner before collecting transfer or cash payment.'});
 });
 // Only record verified offline receipts. This does not touch Stripe, stripe_paid or Stripe card status.
 router.post('/bookings/:id/manual-payment',async(req,res)=>{
@@ -110,7 +111,7 @@ router.post('/email-drafts/:id/sent',async(req,res)=>{
 router.get('/overview', async (_req, res) => {
   try {
     const [bookings, cleaners] = await Promise.all([
-      supabase.from('bookings').select('id,booking_code,customer_name,customer_email,customer_phone,address,service,service_date,service_time,hours,cleaners,notes,estimated_total,cleaner_hourly_rate,booking_source,booking_channel,manual_payment_method,manual_payment_status,manual_payment_reference,status,crm_payment_status,crm_tags,crm_priority,crm_assigned_cleaner_id,stripe_paid,card_setup_status,payment_authorized_cents,cancellation_fee_cents,cancellation_payment_status,cancellation_reason,assigned_at,customer_started,cleaner_started,customer_completed,cleaner_completed,cleaner_rating,customer_rating,company_rating,created_at').order('created_at', { ascending: false }).limit(500),
+      supabase.from('bookings').select('id,booking_code,customer_name,customer_email,customer_phone,address,service,service_date,service_time,hours,cleaners,notes,estimated_total,cleaner_hourly_rate,booking_source,booking_channel,manual_payment_method,manual_payment_status,manual_payment_reference,status,crm_payment_status,crm_tags,crm_priority,crm_complimentary,crm_assigned_cleaner_id,stripe_paid,card_setup_status,payment_authorized_cents,cancellation_fee_cents,cancellation_payment_status,cancellation_reason,assigned_at,customer_started,cleaner_started,customer_completed,cleaner_completed,cleaner_rating,customer_rating,company_rating,created_at').order('created_at', { ascending: false }).limit(500),
       supabase.from('cleaner_profiles').select('id,cleaner_code,first_name,last_name,email,phone,city,specialty,years_experience,equipment,equipment_other,verification_status,auth_user_id,profile_photo_path,crm_tags,created_at').order('created_at', { ascending: false }).limit(500)
     ]);
     console.info('CRM overview result', {bookings:bookings.data?.length ?? null,cleaners:cleaners.data?.length ?? null,bookingError:bookings.error?.code||null,cleanerError:cleaners.error?.code||null});
@@ -237,7 +238,7 @@ router.post('/bookings/:id/manual-update',async(req,res)=>{
  const {field,value,reason,paymentReference}=parsed.data;
  const allowed=field==='status'?['requested','pending','confirmed','assigned','in_progress','completed','expired']:field==='priority'?['normal','urgent']:['unpaid','received'];
  if(!allowed.includes(value))return res.status(400).json({error:'Unsupported manual change'});
- const {data:b,error:readError}=await supabase.from('bookings').select('id,booking_source,booking_channel,status,crm_payment_status,manual_payment_status,manual_payment_method,manual_payment_reference,stripe_paid,stripe_session,card_setup_status,crm_assigned_cleaner_id,crm_priority').eq('id',req.params.id).maybeSingle();
+ const {data:b,error:readError}=await supabase.from('bookings').select('id,booking_source,booking_channel,status,crm_payment_status,manual_payment_status,manual_payment_method,manual_payment_reference,crm_complimentary,stripe_paid,stripe_session,card_setup_status,crm_assigned_cleaner_id,crm_priority').eq('id',req.params.id).maybeSingle();
  if(readError)return fail(res,readError,'read booking');
  if(!b)return res.status(404).json({error:'Booking not found'});
  if(field==='payment' && b.booking_source!=='admin')return res.status(409).json({error:'Offline payment recording is available only for admin-created cash or transfer bookings'});
@@ -245,6 +246,7 @@ router.post('/bookings/:id/manual-update',async(req,res)=>{
  if(['cancelled','expired'].includes(b.status)&&field==='status'&&value!==b.status)return res.status(409).json({error:'Closed bookings cannot be reopened through this control'});
  if(field==='status'&&value==='completed'&&!b.crm_assigned_cleaner_id)return res.status(409).json({error:'Assign a cleaner before completing a booking'});
  if(field==='status'&&value==='assigned'&&!b.crm_assigned_cleaner_id)return res.status(409).json({error:'Assign a cleaner first'});
+ if(field==='payment'&&b.crm_complimentary)return res.status(409).json({error:'Complimentary booking: there is no customer payment to record'});
  if(field==='payment'&&value==='received'&&(!paymentReference||paymentReference.length<3))return res.status(400).json({error:'A payment reference is required'});
  const column=field==='status'?'status':field==='priority'?'crm_priority':'manual_payment_status';
  const previous=field==='priority'?String(b.crm_priority||'normal'):String(b[column]||'unpaid');
@@ -295,12 +297,12 @@ router.post('/bookings/:id/assign', async (req, res) => {
     const { data: cleaner, error: ce } = await supabase.from('cleaner_profiles').select('id,verification_status,auth_user_id').eq('id', p.data.cleanerId).maybeSingle();
     if (ce) return fail(res, ce, 'check cleaner');
     if (!cleaner || cleaner.verification_status !== 'approved' || !cleaner.auth_user_id) return res.status(409).json({ error: 'Cleaner must be approved and registered' });
-    const {data:target,error:te}=await supabase.from('bookings').select('booking_source,manual_payment_method,manual_payment_status,card_setup_status').eq('id',req.params.id).maybeSingle();
+    const {data:target,error:te}=await supabase.from('bookings').select('booking_source,manual_payment_method,manual_payment_status,card_setup_status,crm_complimentary').eq('id',req.params.id).maybeSingle();
     if(te||!target)return res.status(404).json({error:'Booking unavailable'});
-    const paymentReady=target.booking_source==='admin'?['cash','transfer'].includes(target.manual_payment_method):target.card_setup_status==='succeeded';
+    const paymentReady=target.booking_source==='admin'?(['cash','transfer'].includes(target.manual_payment_method)||target.crm_complimentary):target.card_setup_status==='succeeded';
     if(!paymentReady && (!p.data.adminOverride||!p.data.reason))return res.status(409).json({error:'Payment authorization is missing. Explicit admin override and an audit reason are required; assignment will not charge the customer.'});
     let assignment = supabase.from('bookings').update({ crm_assigned_cleaner_id: cleaner.id, status: 'assigned' }).eq('id', req.params.id).is('customer_started',null).is('cleaner_started',null).eq('cleaners',1).in('status', ['requested', 'pending', 'confirmed', 'assigned']);
-    if(paymentReady){if(target.booking_source==='admin')assignment=assignment.eq('booking_source','admin').in('manual_payment_method',['cash','transfer']);else assignment=assignment.eq('card_setup_status','succeeded');}
+    if(paymentReady){if(target.booking_source==='admin')assignment=assignment.eq('booking_source','admin');else assignment=assignment.eq('card_setup_status','succeeded');}
     const {data,error}=await (p.data.expectedCleanerId ? assignment.eq('crm_assigned_cleaner_id',p.data.expectedCleanerId) : assignment.is('crm_assigned_cleaner_id',null)).select('id').maybeSingle();
     if (error) return fail(res, error, 'assign booking');
     if (!data) return res.status(409).json({ error: 'Booking unavailable for assignment' });
