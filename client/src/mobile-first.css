@@ -1,0 +1,28 @@
+/* Mobile-first CleanSure homepage. Last import overrides historical styles. */
+@media(max-width:700px){
+.cs-public{overflow-x:clip}.cs-public .container{width:min(100% - 36px,560px)}
+.cs-public .site-header{height:66px;min-height:66px;position:sticky;top:0;z-index:60;background:white;box-shadow:0 1px 12px #0c372d14}
+.cs-public .nav{height:66px;min-height:66px;gap:12px}.cs-public .brand{font-size:clamp(25px,7vw,31px);letter-spacing:-1.6px}
+.cs-public .menu-toggle{display:grid;place-items:center;width:46px;height:46px;padding:0;border:1px solid #d9eae4;border-radius:14px;background:#f8fcfa;color:#075c49}
+.cs-public .nav-links{top:66px;left:0;right:0;padding:10px 18px 18px;max-height:calc(100dvh - 66px);overflow-y:auto;border-top:1px solid #edf2ef;box-shadow:0 16px 28px #092d2522}.cs-public .nav-links.open{display:flex}.cs-public .nav-links a{min-height:48px;display:flex;align-items:center}.cs-public .nav-links .button{justify-content:center}
+.cs-public .hero.cs-hero-slider{display:flex;align-items:flex-end;min-height:0;height:auto;padding:0;background:#063e34;isolation:isolate}
+.cs-public .cs-hero-images{position:absolute;inset:0;z-index:-3}.cs-public .cs-hero-image{object-fit:cover;object-position:center 34%;transform:none;transition:opacity 650ms ease}.cs-public .cs-hero-image.is-active{transform:none}
+.cs-public .cs-hero-overlay{display:block;position:absolute;inset:0;z-index:-2;background:linear-gradient(180deg,#02201b26 0%,#02231d59 24%,#032b23d1 53%,#032b23f7 100%)}
+.cs-public .hero-content.cs-hero-content{width:min(100% - 36px,560px);min-height:0;padding:120px 0 27px;background:transparent;justify-content:flex-end;align-items:flex-start}
+.cs-public .cs-hero-slider .eyebrow{margin:0 0 11px;font-size:10px;line-height:1.45;letter-spacing:.14em;font-weight:800}
+.cs-public .cs-hero-slider h1{max-width:100%;margin:0 0 12px;font-size:clamp(33px,8.6vw,44px);line-height:1.12;letter-spacing:-.055em;overflow-wrap:break-word}
+.cs-public .cs-hero-slider p{max-width:100%;margin:0;font-size:14px;line-height:1.55}
+.cs-public .hero-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;width:100%;max-width:100%;margin-top:20px}
+.cs-public .hero-actions .button{width:100%;min-height:47px;padding:11px 10px;gap:5px;border-radius:12px;font-size:12px;text-align:center;white-space:nowrap}.cs-public .hero-actions .button svg{width:15px;flex-shrink:0}
+.cs-public .hero-actions .button-light{color:white;background:#07866a}.cs-public .hero-actions .button-outline{color:white;background:#ffffff14;border-color:#ffffff7a}
+.cs-public .hero-trust{display:none}.cs-public .cs-hero-controls{display:flex;gap:7px;margin-top:18px;align-items:center}.cs-public .cs-hero-dot{width:8px;height:8px;border-width:1px}.cs-public .cs-hero-dot.is-active{width:24px}
+.cs-public .cs-bubbles,.cs-rainbow-bubbles{display:none!important}
+.cs-public .intro-inner{display:flex;flex-wrap:wrap;gap:10px 14px;padding:14px 0}.cs-public .intro-inner span{font-size:11px;gap:6px}.cs-public .intro-inner svg{width:15px;height:15px}
+.cs-public .section{padding-block:48px}.cs-public .section-head{margin-bottom:23px}.cs-public .section-head h2,.cs-public .why h2{font-size:clamp(27px,7vw,35px);line-height:1.2}
+.cs-public .service-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.cs-public .service-card{min-width:0;padding:0 12px 14px;border-radius:16px;overflow:hidden;box-shadow:0 3px 14px #103b350c}
+.cs-public .service-card .cs-service-photo{height:122px;margin-inline:-12px;margin-bottom:12px}.cs-public .service-card .cs-service-photo img{width:100%;height:100%;object-fit:cover}.cs-public .service-card h3{font-size:15px;line-height:1.3}.cs-public .service-card p{font-size:12px;line-height:1.55;min-height:0}.cs-public .service-card a{font-size:12px}
+.cs-public .booking-card,.cs-public .cs-quote-card{max-width:100%}.cs-public input,.cs-public select,.cs-public textarea{max-width:100%;font-size:16px}.cs-public #quote,.cs-public #booking,.cs-public #services{scroll-margin-top:78px}
+.cs-public .cs-mobile-book{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 18px calc(8px + env(safe-area-inset-bottom,0px));background:white;border-top:1px solid #dbeae4;box-shadow:0 -5px 18px #063c3614;z-index:45}.cs-public .cs-mobile-book strong{font-size:12px}.cs-public .cs-mobile-book small{font-size:11px;color:#637c73}.cs-public .cs-mobile-book .button{min-height:42px;padding:9px 14px;border-radius:11px;font-size:12px;white-space:nowrap}.cs-public footer{padding-bottom:88px}
+}
+@media(max-width:360px){.cs-public .hero-content.cs-hero-content{padding-top:96px}.cs-public .cs-hero-slider h1{font-size:31px}.cs-public .hero-actions{grid-template-columns:1fr}.cs-public .service-grid{grid-template-columns:1fr}.cs-public .cs-mobile-book>div{display:none}.cs-public .cs-mobile-book .button{width:100%}}
+@media(prefers-reduced-motion:reduce){.cs-public .cs-hero-image,.cs-public .cs-hero-copy-in{animation:none;transition:none}}

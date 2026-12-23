@@ -9,7 +9,7 @@ import CrmDashboard from './CrmDashboard.jsx';
 import { createClient } from '@supabase/supabase-js';
 import JobOfferPage, {JobDetails} from './JobOfferPage.jsx';
 import { useEffect, useState } from 'react';
-import { ArrowRight, Menu, X, ShieldCheck, Sparkles, Clock3, House, Building2, KeyRound, Star, CheckCircle2, Phone } from 'lucide-react';
+import { ArrowRight, Menu, X, ShieldCheck, Sparkles, Clock3, House, Building2, KeyRound, Star, CheckCircle2, Phone, CalendarDays, UserRound } from 'lucide-react';
 import './index.css';
 import './homepage-responsive.css';
 import './cleaner-onboarding.css';
@@ -17,6 +17,7 @@ import './cleaner-signup-link.css';
 import './cleansure-homepage.css';
 import './gopro-invite.css';
 import './stage9-consent.css';
+import './mobile-experience.css';
 const recoveryClient = createClient(
   import.meta.env.VITE_SUPABASE_URL,
   import.meta.env.VITE_SUPABASE_ANON_KEY,
@@ -182,6 +183,17 @@ export default function App() {
   </div></header>
   <main id="home">
     {goProOpen && bookingSuccess && createPortal(<div className="cs-gopro-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setGoProOpen(false);}}><section className="cs-gopro-dialog" role="dialog" aria-modal="true" aria-labelledby="cs-gopro-title" aria-describedby="cs-gopro-desc"><button type="button" className="cs-gopro-close" aria-label="Close invitation" onClick={()=>setGoProOpen(false)}><X size={22}/></button><div className="cs-gopro-symbol" aria-hidden="true"><Sparkles size={30}/></div><span className="cs-gopro-eyebrow">YOUR CLEANING, YOUR WAY</span><h2 id="cs-gopro-title">GoPro!</h2><h3>Create your free CleanSure account</h3><p id="cs-gopro-desc">Keep all your bookings in one place, check appointment progress and make future bookings easier. Your booking request is already saved.</p><a className="cs-gopro-primary" href="/?customerPortal=1">Manage My Bookings <ArrowRight size={18}/></a><button type="button" className="cs-gopro-later" onClick={()=>setGoProOpen(false)}>Maybe later</button><small>No subscription or payment required to create an account.</small></section></div>, document.body)}
+    <section className="cs-mobile-landing" aria-label="CleanSure mobile welcome">
+      <div className="cs-mobile-landing-photo"><img src="/images/hero/residential.webp" alt="Fresh and comfortable living space" fetchPriority="high" /></div>
+      <div className="cs-mobile-landing-content">
+        <div className="cs-mobile-location"><ShieldCheck size={15}/> Professional cleaning in Waterloo Region</div>
+        <h1>Come home to <em>clean.</em></h1>
+        <p>Book trusted cleaning services for your home, office or next move. Simple quotes, flexible scheduling.</p>
+        <a href="#quote" className="cs-mobile-primary">Get my free quote <ArrowRight size={20}/></a>
+        <a href="#mobile-services" className="cs-mobile-secondary">Explore cleaning services <ArrowRight size={17}/></a>
+      </div>
+    </section>
+    <section className="cs-mobile-service-picker" id="mobile-services" aria-labelledby="mobile-services-title"><div className="cs-mobile-section-head"><span>OUR SERVICES</span><h2 id="mobile-services-title">What needs cleaning?</h2></div><div className="cs-mobile-service-list">{services.map(({icon:Icon,title,text,href})=><a href={href} className="cs-mobile-service-row" key={title}><span className="cs-mobile-service-icon"><Icon size={23}/></span><span><strong>{title}</strong><small>{text}</small></span><ArrowRight size={19}/></a>)}</div></section>
     <section className="hero cs-hero-slider" aria-labelledby="hero-title">
       <div className="cs-hero-images" aria-hidden="true">{heroSlides.map((slide,i)=><img key={slide.image} className={`cs-hero-image ${i===heroIndex?'is-active':''}`} src={slide.image} alt="" loading={i===0?'eager':'lazy'} fetchPriority={i===0?'high':'auto'}/>)}</div>
       <div className="cs-hero-overlay" aria-hidden="true"/>
@@ -229,7 +241,7 @@ export default function App() {
   </main>
   <section className="section" aria-labelledby="cs-local-heading"><div className="container"><div className="section-head"><div><span className="eyebrow">WHERE WE CLEAN</span><h2 id="cs-local-heading">Cleaning services across Waterloo Region</h2></div><p>Explore local cleaning options and request a quote for your home or workplace.</p></div><div className="service-grid"><article className="service-card"><h3><a href="/cleaning-services-kitchener.html">Cleaning services in Kitchener</a></h3><p>Home, apartment and office cleaning in Kitchener.</p></article><article className="service-card"><h3><a href="/cleaning-services-waterloo.html">Cleaning services in Waterloo</a></h3><p>Convenient cleaning bookings for Waterloo properties.</p></article><article className="service-card"><h3><a href="/cleaning-services-cambridge.html">Cleaning services in Cambridge</a></h3><p>Cleaning for Cambridge homes and workplaces.</p></article></div><p style={{marginTop:'1rem'}}>Moving? Explore our <a href="/move-in-cleaning.html">move-in cleaning</a> and <a href="/move-out-cleaning.html">move-out cleaning</a> services.</p></div></section>
   <SiteFooter/>
-  <div className="cs-mobile-book"><div><strong>Ready for a fresh space?</strong><small>Book online in minutes</small></div><a className="button" href="#booking">Book cleaning <ArrowRight size={17}/></a></div>
+  <nav className="cs-mobile-tabbar" aria-label="Mobile quick navigation"><a href="#home"><House size={20}/><span>Home</span></a><a href="#mobile-services"><Sparkles size={20}/><span>Services</span></a><a className="cs-mobile-tabbar-book" href="#quote"><span className="cs-mobile-tabbar-circle"><ArrowRight size={22}/></span><span>Get quote</span></a><a href="/?customerPortal=1"><CalendarDays size={20}/><span>Bookings</span></a><a href="/?cleanerPortal=1"><UserRound size={20}/><span>Cleaner</span></a></nav>
  </div>;
 }
 
