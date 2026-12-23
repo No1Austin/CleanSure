@@ -188,7 +188,7 @@ export default function App() {
       <div className="cs-mobile-landing-photo"><img src="/images/hero/residential.webp" alt="Fresh and comfortable living space" fetchPriority="high" /></div>
       <div className="cs-mobile-landing-content">
         <div className="cs-mobile-location"><ShieldCheck size={15}/> Professional cleaning in Waterloo Region</div>
-        <h1>Your trusted <em>cleaners vendor.</em></h1>
+        <h1>Your trusted <em>cleaning partner.</em></h1>
         <p>Book trusted cleaning services for your home, office or next move. Simple quotes, flexible scheduling.</p>
         <a href="#quote" className="cs-mobile-primary">Get my free quote <ArrowRight size={20}/></a>
         <a href="#mobile-services" className="cs-mobile-secondary">Explore cleaning services <ArrowRight size={17}/></a>
