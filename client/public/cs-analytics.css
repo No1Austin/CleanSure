@@ -1,1 +1,13 @@
-.cs-consent[hidden]{display:none!important}.cs-consent{position:fixed;z-index:2147483000;bottom:76px;left:16px;width:min(390px,calc(100% - 32px));box-sizing:border-box;padding:18px;background:#fff;color:#173b34;border:1px solid #d6e3df;border-radius:14px;box-shadow:0 8px 32px #0002;font:14px/1.5 system-ui,sans-serif}.cs-consent p{margin:8px 0 14px}.cs-consent-actions{display:flex;gap:8px;flex-wrap:wrap}.cs-consent-actions button,.cs-consent-settings{font:inherit;cursor:pointer;border:1px solid #0c5347;border-radius:8px;background:#fff;color:#0c5347;padding:9px 12px}.cs-consent-actions button{flex:1}.cs-consent-settings{position:fixed;z-index:2147482999;bottom:12px;left:12px;font-size:11px;padding:5px 8px}.cs-consent button:focus-visible,.cs-consent-settings:focus-visible{outline:3px solid #429b87;outline-offset:2px}@media(max-width:700px){.cs-consent-settings{bottom:80px}.cs-consent{bottom:115px}}
+/* Cookie controls belong in document flow, never on top of mobile navigation. */
+.cs-consent[hidden]{display:none!important}
+.cs-consent{position:fixed;z-index:90;left:12px;right:12px;bottom:calc(82px + env(safe-area-inset-bottom,0px));width:auto;max-width:390px;max-height:min(42dvh,310px);overflow-y:auto;box-sizing:border-box;padding:15px;background:#fff;color:#173b34;border:1px solid #d6e3df;border-radius:14px;box-shadow:0 8px 32px #0002;font:13px/1.45 system-ui,sans-serif}
+.cs-consent p{margin:7px 0 12px}
+.cs-consent-actions{display:flex;gap:7px;flex-wrap:wrap}
+.cs-consent-actions button,.cs-consent-settings{font:inherit;cursor:pointer;border:1px solid #0c5347;border-radius:8px;background:#fff;color:#0c5347;padding:9px 12px}
+.cs-consent-actions button{flex:1 1 120px}
+.cs-consent-actions [data-choice="yes"]{background:#087b60;color:#fff;border-color:#087b60}
+/* Preferences are a regular page-end control, NOT a fixed floating obstruction. */
+.cs-consent-settings{position:static!important;display:block!important;z-index:auto!important;margin:10px 16px 18px auto!important;width:max-content;max-width:calc(100% - 32px);font-size:11px;padding:6px 9px;border-color:#d4e4dd;background:#f6faf8;color:#34675a}
+.cs-consent button:focus-visible,.cs-consent-settings:focus-visible{outline:3px solid #429b87;outline-offset:2px}
+@media(min-width:701px){.cs-consent{bottom:24px;left:20px;right:auto;max-height:320px}}
+@media(max-width:380px){.cs-consent{bottom:calc(74px + env(safe-area-inset-bottom,0px));padding:12px;max-height:38dvh}}
