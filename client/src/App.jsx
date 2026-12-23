@@ -59,6 +59,7 @@ function CleaningBubbles() {
 
 export default function App() {
  const [menuOpen, setMenuOpen] = useState(false);
+ const [mobileBookingMenuOpen,setMobileBookingMenuOpen] = useState(false);
  const [heroIndex,setHeroIndex] = useState(0);
  useEffect(() => {
    // Always advance the slideshow. Reduced-motion preferences are handled by CSS.
@@ -241,7 +242,14 @@ export default function App() {
   </main>
   <section className="section" aria-labelledby="cs-local-heading"><div className="container"><div className="section-head"><div><span className="eyebrow">WHERE WE CLEAN</span><h2 id="cs-local-heading">Cleaning services across Waterloo Region</h2></div><p>Explore local cleaning options and request a quote for your home or workplace.</p></div><div className="service-grid"><article className="service-card"><h3><a href="/cleaning-services-kitchener.html">Cleaning services in Kitchener</a></h3><p>Home, apartment and office cleaning in Kitchener.</p></article><article className="service-card"><h3><a href="/cleaning-services-waterloo.html">Cleaning services in Waterloo</a></h3><p>Convenient cleaning bookings for Waterloo properties.</p></article><article className="service-card"><h3><a href="/cleaning-services-cambridge.html">Cleaning services in Cambridge</a></h3><p>Cleaning for Cambridge homes and workplaces.</p></article></div><p style={{marginTop:'1rem'}}>Moving? Explore our <a href="/move-in-cleaning.html">move-in cleaning</a> and <a href="/move-out-cleaning.html">move-out cleaning</a> services.</p></div></section>
   <SiteFooter/>
-  <nav className="cs-mobile-tabbar" aria-label="Mobile quick navigation"><a href="#home"><House size={20}/><span>Home</span></a><a href="#mobile-services"><Sparkles size={20}/><span>Services</span></a><a className="cs-mobile-tabbar-book" href="#quote"><span className="cs-mobile-tabbar-circle"><ArrowRight size={22}/></span><span>Get quote</span></a><a href="/?customerPortal=1"><CalendarDays size={20}/><span>Bookings</span></a><a href="/?cleanerPortal=1"><UserRound size={20}/><span>Cleaner</span></a></nav>
+  {mobileBookingMenuOpen && <div className="cs-mobile-booking-backdrop" onClick={()=>setMobileBookingMenuOpen(false)}>
+    <section className="cs-mobile-booking-sheet" role="dialog" aria-modal="true" aria-labelledby="cs-mobile-booking-title" onClick={event=>event.stopPropagation()}>
+      <div className="cs-mobile-booking-sheet-head"><div><span className="cs-mobile-booking-kicker">CLEANSURE BOOKINGS</span><h2 id="cs-mobile-booking-title">What would you like to do?</h2></div><button type="button" className="cs-mobile-booking-close" onClick={()=>setMobileBookingMenuOpen(false)} aria-label="Close booking options"><X size={22}/></button></div>
+      <a className="cs-mobile-booking-option cs-mobile-booking-option-primary" href="#booking" onClick={()=>setMobileBookingMenuOpen(false)}><CalendarDays size={22}/><span><strong>Book now</strong><small>Create a new cleaning booking</small></span><ArrowRight size={19}/></a>
+      <a className="cs-mobile-booking-option" href="/?customerPortal=1" onClick={()=>setMobileBookingMenuOpen(false)}><UserRound size={22}/><span><strong>My bookings</strong><small>View and manage your cleaning bookings</small></span><ArrowRight size={19}/></a>
+    </section>
+  </div>}
+  <nav className="cs-mobile-tabbar" aria-label="Mobile quick navigation"><a href="#home"><House size={20}/><span>Home</span></a><a href="#mobile-services"><Sparkles size={20}/><span>Services</span></a><a className="cs-mobile-tabbar-book" href="#quote"><span className="cs-mobile-tabbar-circle"><ArrowRight size={22}/></span><span>Get quote</span></a><button type="button" className="cs-mobile-tabbar-item" onClick={()=>setMobileBookingMenuOpen(true)} aria-haspopup="dialog" aria-expanded={mobileBookingMenuOpen}><CalendarDays size={20}/><span>Bookings</span></button><a href="/?cleanerPortal=1"><UserRound size={20}/><span>Cleaner</span></a></nav>
  </div>;
 }
 

@@ -87,3 +87,21 @@
 }
 @media (max-width:360px) {.cs-mobile-landing-content{padding-inline:18px}.cs-mobile-service-picker{padding-inline:14px}.cs-mobile-tabbar a{font-size:9px}.cs-mobile-service-row{gap:9px}}
 @media (prefers-reduced-motion:reduce) {.cs-mobile-landing * {animation:none!important;transition:none!important}}
+
+/* Dedicated booking chooser on mobile */
+@media (max-width:768px) {
+ .cs-mobile-tabbar .cs-mobile-tabbar-item {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;border:0;background:transparent;color:#536b60;font:650 10px/1.3 inherit;cursor:pointer;padding:0;}
+ .cs-mobile-booking-backdrop {position:fixed;inset:0;z-index:110;display:flex;align-items:flex-end;justify-content:center;background:rgba(2,28,23,.57);}
+ .cs-mobile-booking-sheet {width:100%;max-width:560px;background:#fff;border-radius:24px 24px 0 0;padding:24px 20px calc(30px + env(safe-area-inset-bottom,0px));box-shadow:0 -12px 40px #001b1533;}
+ .cs-mobile-booking-sheet-head {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:22px;}
+ .cs-mobile-booking-kicker {font-size:10px;letter-spacing:.15em;color:#087b60;font-weight:800;}
+ .cs-mobile-booking-sheet h2 {font-size:23px;line-height:1.2;letter-spacing:-.035em;color:#103f34;margin:8px 0 0;}
+ .cs-mobile-booking-close {border:1px solid #e0ebe6;background:#f7faf8;color:#20483c;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex-shrink:0;}
+ .cs-mobile-booking-option {display:flex;align-items:center;gap:14px;min-height:82px;border:1px solid #dbeae3;border-radius:17px;padding:16px;color:#174d3e;text-decoration:none;margin-top:11px;background:#fff;}
+ .cs-mobile-booking-option > span {display:flex;flex:1;flex-direction:column;gap:5px;}
+ .cs-mobile-booking-option strong {font-size:17px;}
+ .cs-mobile-booking-option small {font-size:12px;color:#64796f;line-height:1.4;}
+ .cs-mobile-booking-option-primary {background:#087b60;color:white;border-color:#087b60;}
+ .cs-mobile-booking-option-primary small {color:#e2f5ed;}
+}
+@media(min-width:769px) {.cs-mobile-booking-backdrop{display:none!important}}
